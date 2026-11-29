@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.23
+
+- Detect streams on a web page finds the station on iHeartRadio pages: a station site such as kube933.iheart.com or a live page such as iheart.com/live/z100-1469/ gives that station's own stream, with its name, dial and city as Browse shows them. Before, z100.iheart.com and other sites that start their player from a script found nothing, and kube933.iheart.com gave the HLS address instead of the plain stream, which carries song titles and starts sooner.
+
 ## 0.3.21
 
 - The SerrebiRadio list follows itself: at start and every six hours BlindRadio asks whether it changed, downloads it only when it has, and adds its new stations, saying how many. Nothing is removed, and a deleted SerrebiRadio list stays deleted.

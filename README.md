@@ -75,6 +75,8 @@ Record, Song history, and Say what is playing. Changing the volume while muted u
   Both start with the address on the clipboard when it holds one whole web address.
   Detection follows a site's Listen Live links and pop-up players, and reads Triton
   (player.listenlive.co) and SecureNet players, used by many North American stations.
+  iHeartRadio station sites (kube933.iheart.com) and live pages (iheart.com/live/z100-1469/)
+  give that station's own stream, as Browse lists it.
   You can also detect streams from YouTube, Twitch, and Football360 live links, and
   from MPEG-TS links on pages. Football360 playback requires access to the provider's feed.
   Play or file the results.
