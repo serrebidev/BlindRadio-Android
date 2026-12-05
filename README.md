@@ -63,6 +63,7 @@ A Browse folder's actions: Open, and Add folder to list, which files the whole f
 its subfolders in a list or folder you pick, linked to its directory for Update from directory.
 
 The now-playing line at the top is a control too. Double tap it to pause or play.
+When you tune in, titles sent by the station appear once audio starts.
 Its TalkBack actions (or a long press) are the player: Stop, Back and Forward,
 Go live, Previous and Next station, Volume up and down, Faster and Slower, Mute,
 Record, Song history, and Say what is playing. Changing the volume while muted unmutes.
