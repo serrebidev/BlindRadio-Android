@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.29
+
+- Find replacement stream looks for a new address for a saved station and lets you preview and confirm the change.
+- Detect streams on a web page verifies audio, lists Icecast and SHOUTcast server streams by name, and can refresh results while keeping your place.
+- Open and import XSPF playlists.
+- Browse live soundscapes from Locus Sonus. Radio Browser tries another mirror when its first mirror fails.
+
 ## 0.3.28
 
 - Titles sent by stations wait for audio to start before they appear or are spoken.

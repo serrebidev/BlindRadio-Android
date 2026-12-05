@@ -225,6 +225,16 @@
     <string name="page_address">Web page, YouTube or Twitch address</string>
     <string name="no_streams">No streams found on that page</string>
     <string name="streams_found">Streams found</string>
+    <string name="refresh_results">Refresh results</string>
+    <string name="cancel_detection">Cancel scan</string>
+    <string name="detection_cancelled">Scan cancelled</string>
+    <string name="find_replacement">Find replacement stream</string>
+    <string name="replacement_streams">Replacement streams for %s</string>
+    <string name="no_replacements">No replacement streams found</string>
+    <string name="use_stream">Use this stream</string>
+    <string name="replace_stream_ask">Replace the stream for %1$s with %2$s?</string>
+    <string name="stream_replaced">Stream replaced</string>
+    <string name="station_changed">The saved station changed. Find a replacement again.</string>
     <string name="copy_folder">Copy folder</string>
     <string name="cut_folder">Cut folder</string>
     <string name="paste_folder">Paste folder here</string>

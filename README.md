@@ -80,7 +80,9 @@ Record, Song history, and Say what is playing. Changing the volume while muted u
   give that station's own stream, as Browse lists it.
   You can also detect streams from YouTube, Twitch, and Football360 live links, and
   from MPEG-TS links on pages. Football360 playback requires access to the provider's feed.
-  Play or file the results.
+  Enter an Icecast or SHOUTcast server address to list the streams it publishes.
+  Play or file the results. Menu, Refresh results checks the same page again and
+  keeps your selected stream when it is still available.
   Menu also offers Import playlist file, Import folder of
   playlists, and Get the SerrebiRadio list. The SerrebiRadio list also follows
   itself: at start and every six hours BlindRadio asks whether it changed, downloads
@@ -89,18 +91,24 @@ Record, Song history, and Say what is playing. Changing the volume while muted u
 - Search: every directory at once, by station name. Menu, Search filters adds
   genre, country, language and sort.
 - Browse: Radio Browser, TuneIn, iHeartRadio, SHOUTcast, Icecast, Live365 and the
-  rest, folder by folder. Menu, Sort changes a directory's order. Networks is sorted
+  rest, folder by folder. Locus Sonus Soundmap carries live environmental audio.
+  Credit [Locus Sonus Vitae](https://locusonus.org/) if you reuse its sounds.
+  Menu, Sort changes a directory's order. Networks is sorted
   by language: English, Polish (with Polska from rstreams.ovh, the licensed Polish
   stations on air) and Russian (Radio Record). Polska keeps its copy and downloads
   again only when the file has changed; offline, the kept copy still works.
 - Menu: everything else, below.
+
+On a saved station, open its row actions and choose Find replacement stream. Tap a result
+to preview it. Open the result's row actions and choose Use this stream to confirm the new
+address for the saved station and its future scheduled recordings.
 
 Back goes up one level. Playback keeps going with the screen off or in another
 app; the notification, a headset button or the TV remote's media keys control it.
 
 ## Folders of playlists
 
-Import folder of playlists picks a folder on the device: as a new list named after
+Import a playlist file to read M3U, M3U8, PLS or XSPF. Import folder of playlists picks a folder on the device: as a new list named after
 it, or into Custom Stations. Each playlist file in it (M3U, M3U8, PLS) becomes a
 folder named after the file, and each subfolder stays a subfolder. A station already
 in the list lands only once. Export as folder of playlists makes a new folder,

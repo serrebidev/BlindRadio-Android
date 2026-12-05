@@ -110,7 +110,8 @@ object Engine {
         val now = r.optJSONObject("playing")
         val newLine = r.getString("line")
         val newBusy = r.optBoolean("busy")
-        val changed = now?.optString("id") != playing?.optString("id") || newLine != line || newBusy != busy
+        val changed = now?.optString("id") != playing?.optString("id") ||
+            now?.optString("url") != playing?.optString("url") || newLine != line || newBusy != busy
         val wasUp = playing != null || busy
         playing = now
         line = newLine

@@ -124,6 +124,7 @@ pub struct Core {
 	events: Receiver<TunerEvent>,
 	done_tx: Sender<Done>,
 	done_rx: Receiver<Done>,
+	scan_task: Option<tokio::task::JoinHandle<()>>,
 	/// The stations of the list on screen, for dial tuning by index.
 	dial: Vec<Station>,
 	song: Option<String>,
@@ -245,6 +246,7 @@ impl Core {
 			events,
 			done_tx,
 			done_rx,
+			scan_task: None,
 			dial: Vec::new(),
 			song: None,
 			heard: None,
@@ -276,6 +278,12 @@ impl Core {
 		self.engine.ctx.rt.spawn(async move {
 			let _ = tx.send(work.await);
 		});
+	}
+
+	fn cancel_scan(&mut self) {
+		if let Some(task) = self.scan_task.take() {
+			task.abort();
+		}
 	}
 
 	fn get_starter(&self) {
@@ -461,9 +469,15 @@ impl Core {
 		self.refresh_sound();
 	}
 
+	/// The current station with its saved address, which repair can change during playback.
+	fn remembered_playing(&self) -> Option<Station> {
+		let playing = self.tuner.playing()?;
+		Some(self.remembered.as_ref().filter(|s| s.id == playing.id).unwrap_or(playing).clone())
+	}
+
 	fn stop(&mut self) -> Option<String> {
-		if let Some(p) = self.tuner.playing() {
-			self.remembered = Some(p.clone());
+		if let Some(playing) = self.remembered_playing() {
+			self.remembered = Some(playing);
 		}
 		let saved = self.finish_recording();
 		self.song = None;
@@ -712,7 +726,7 @@ impl Core {
 			let here = |id: &str| playing_id.as_deref() == Some(id);
 			match ev {
 				TunerEvent::Playing { station_id } if here(&station_id) => {
-					if let Some(st) = self.tuner.playing().cloned() {
+					if let Some(st) = self.remembered_playing() {
 						self.playing_since = Some((st.id.clone(), now));
 						self.reported = false;
 						if !std::mem::take(&mut self.stepping) {
@@ -832,7 +846,7 @@ impl Core {
 		}
 		let rate = self.output.borrow_mut().rate_changed();
 		if let Some(rate) = rate {
-			let playing = self.tuner.playing().cloned();
+			let playing = self.remembered_playing();
 			self.tuner.set_rate(rate);
 			if let Some(st) = playing {
 				self.tuner.play(&st, Instant::now());
@@ -887,7 +901,7 @@ impl Core {
 			}
 			"play" => {
 				let st = station(&arg)?;
-				if self.tuner.playing().is_some_and(|p| p.id != st.id)
+				if self.tuner.playing().is_some_and(|p| p.id != st.id || p.url != st.url)
 					&& let Some(t) = self.finish_recording()
 				{
 					saved_event(&mut out, &t);
@@ -1050,15 +1064,48 @@ impl Core {
 				Value::Null
 			}
 			"detect" => {
-				// Detect Audio Stream on Page: a web page (or a YouTube or Twitch link) to its streams.
-				let (client, page) = (self.engine.ctx.client.clone(), arg.as_str().unwrap_or_default().to_string());
-				self.spawn(async move {
-					Done::Out(match blindradio_core::page::detect(&client, &page).await {
-						Ok(stations) => json!({ "k": "detected", "stations": stations }),
-						Err(e) => json!({ "k": "say", "text": e.to_string() }),
-					})
-				});
+				let original = arg.get("station").map(station).transpose()?;
+				let page = arg["page"].as_str().or_else(|| arg.as_str()).unwrap_or_default().to_string();
+				let seq = arg["seq"].as_u64().unwrap_or_default();
+				let (client, sources, tx) = (self.engine.ctx.client.clone(), self.sources.clone(), self.done_tx.clone());
+				self.cancel_scan();
+				self.scan_task = Some(self.engine.ctx.rt.spawn(async move {
+					let result = match original {
+						Some(original) => Ok(blindradio_core::replacement::find(&sources, &original).await),
+						None => blindradio_core::page::detect(&client, &page).await.map_err(|e| e.to_string()),
+					};
+					let _ = tx.send(Done::Out(scan_event(seq, result)));
+				}));
 				Value::Null
+			}
+			"cancel_detection" => {
+				self.cancel_scan();
+				Value::Null
+			}
+			"replace_stream" => {
+				let original = station(&arg["original"])?;
+				let url = arg["url"].as_str().filter(|url| !url.is_empty()).ok_or("No stream address")?;
+				let mut library = self.library.clone();
+				let changed = library.replace_station_url(&original.id, &original.url, url);
+				if changed {
+					library.save(&self.data).map_err(|e| e.to_string())?;
+					self.library = library;
+					let update = |st: &mut Station| {
+						if st.id == original.id && st.url == original.url {
+							st.url = url.to_string();
+						}
+					};
+					if let Some(remembered) = self.remembered.as_mut() {
+						update(remembered);
+					}
+					for station in &mut self.played {
+						update(station);
+					}
+					if self.settings.replace_station_url(&original.id, &original.url, url) {
+						self.save_settings();
+					}
+				}
+				json!(changed)
 			}
 			"librefm_login" => {
 				// Signs in with the user name and password; the password is not kept.
@@ -1271,6 +1318,13 @@ fn sort_of(v: &Value) -> Sort {
 	}
 }
 
+fn scan_event(seq: u64, result: Result<Vec<Station>, String>) -> Value {
+	match result {
+		Ok(stations) => json!({ "k": "detected", "seq": seq, "stations": stations }),
+		Err(error) => json!({ "k": "detected", "seq": seq, "error": error }),
+	}
+}
+
 fn uuid_like() -> String {
 	format!("{:x}", SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos()))
 }
@@ -1439,5 +1493,14 @@ mod tests {
 		let mut out = Vec::new();
 		saved_event(&mut out, "Recording saved: /x/y.mp3");
 		assert_eq!(out[0]["paths"][0], "/x/y.mp3");
+	}
+
+	#[test]
+	fn scan_failure_carries_the_request_id() {
+		let event = scan_event(7, Err("Timed out".into()));
+		assert_eq!(event["k"], "detected");
+		assert_eq!(event["seq"], 7);
+		assert_eq!(event["error"], "Timed out");
+		assert!(event.get("stations").is_none());
 	}
 }

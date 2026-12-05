@@ -62,13 +62,18 @@ sealed class Row {
     class Item(val text: String, val id: String) : Row()
 }
 
-enum class Kind { MAIN, LEVEL, BROWSE, SEARCH, FILTER, SCHEDULES }
+enum class Kind { MAIN, LEVEL, BROWSE, SEARCH, FILTER, DETECT, SCHEDULES }
+
+sealed interface StreamScan {
+    data class Page(val address: String) : StreamScan
+    data class Replacement(val original: JSONObject) : StreamScan
+}
 
 /** One level of the screen stack. */
-class Screen(val kind: Kind, var title: String, val id: String? = null, val place: JSONObject? = null) {
+class Screen(val kind: Kind, var title: String, val id: String? = null, val place: JSONObject? = null, val scan: StreamScan? = null) {
     var rows: MutableList<Row> = mutableListOf()
     var pos = 0
-    /** Browse: still waiting for the directory. */
+    /** Browse or Detect: still waiting for results. */
     var loading = false
     /** Search and Browse: the chosen sort (-1 = the directory's own). */
     var sort = -1
@@ -91,7 +96,8 @@ class MainActivity : Activity() {
         const val EXPORT = 2
         const val IMPORT_FOLDER = 3
         const val EXPORT_FOLDER = 4
-        val PLAYLIST_EXT = setOf("m3u", "m3u8", "m3u_plus", "pls")
+        val PLAYLIST_EXT = setOf("m3u", "m3u8", "m3u_plus", "pls", "xspf")
+        var scanSeq = 0
     }
 
     private val stack = ArrayList<Screen>()
@@ -110,7 +116,7 @@ class MainActivity : Activity() {
     private var quietUntil = 0L
     private var lastTuned = -1
     private var mainListId = ""
-    private var shownPlaying: String? = null
+    private var shownPlaying: Pair<String, String>? = null
     /** Copy or Cut: the station, and for a cut, where it is taken from. */
     private var clip: Pair<JSONObject, JSONObject?>? = null
     /** Copy Folder or Cut Folder: where the folder is, and whether it moves. */
@@ -171,7 +177,10 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (Engine.listener == ::onEvent) Engine.listener = null
+        if (Engine.listener == ::onEvent) {
+            stack.lastOrNull { it.scan != null && it.loading }?.let(::cancelScan)
+            Engine.listener = null
+        }
         super.onDestroy()
     }
 
@@ -182,7 +191,7 @@ class MainActivity : Activity() {
 
     private fun back() {
         if (stack.size > 1) {
-            stack.removeAt(stack.size - 1)
+            cancelScan(stack.removeAt(stack.size - 1))
             reload()
         } else {
             finish()
@@ -348,9 +357,9 @@ class MainActivity : Activity() {
 
     private fun refreshState() {
         now.text = Engine.line.ifEmpty { getString(R.string.stopped) }
-        val id = Engine.playing?.optString("id")
-        if (id != shownPlaying) {
-            shownPlaying = id
+        val playing = Engine.playing?.let { it.optString("id") to it.optString("url") }
+        if (playing != shownPlaying) {
+            shownPlaying = playing
             // Rebind the visible rows in place: a full refresh would move TalkBack.
             for (i in 0 until list.childCount) {
                 val pos = list.firstVisiblePosition + i
@@ -441,7 +450,7 @@ class MainActivity : Activity() {
         list.requestFocus()
         // TalkBack lands on the remembered row too (back from a folder lands on that folder,
         // not the top of the screen); quietRow keeps that from tuning.
-        list.post { list.getChildAt(pos - list.firstVisiblePosition)?.let(::accessibilityFocus) }
+        list.post { if (cur === s) list.getChildAt(pos - list.firstVisiblePosition)?.let(::accessibilityFocus) }
     }
 
     private fun push(screen: Screen) {
@@ -450,7 +459,7 @@ class MainActivity : Activity() {
     }
 
     private fun popToRoot() {
-        while (stack.size > 1) stack.removeAt(stack.size - 1)
+        while (stack.size > 1) cancelScan(stack.removeAt(stack.size - 1))
     }
 
     private fun openSearch() {
@@ -562,9 +571,36 @@ class MainActivity : Activity() {
     /** Detect Audio Stream on Page: a web page, or a YouTube or Twitch link, to its streams. */
     private fun detect() = askText(getString(R.string.detect), getString(R.string.page_address), clipUrl(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) { url ->
         if (url.isEmpty()) return@askText
+        val screen = Screen(Kind.DETECT, getString(R.string.streams_found), scan = StreamScan.Page(url))
+        push(screen)
+        scan(screen)
+    }
+
+    private fun findReplacement(station: JSONObject) {
+        val screen = Screen(Kind.DETECT, getString(R.string.replacement_streams, station.optString("name")), scan = StreamScan.Replacement(station))
+        push(screen)
+        scan(screen)
+    }
+
+    private fun scan(screen: Screen) {
+        val scan = screen.scan ?: return
+        stack.lastOrNull { it.scan != null && it.loading }?.let(::cancelScan)
+        screen.seq = ++scanSeq
+        val request = JSONObject().put("seq", screen.seq)
+        when (scan) {
+            is StreamScan.Page -> request.put("page", scan.address)
+            is StreamScan.Replacement -> request.put("station", scan.original)
+        }
+        Engine.call("detect", request)
+        screen.loading = true
         say(getString(R.string.loading))
-        Engine.call("detect", url)
         Engine.schedule()
+    }
+
+    private fun cancelScan(screen: Screen) {
+        if (screen.scan == null || !screen.loading) return
+        Engine.call("cancel_detection")
+        screen.loading = false
     }
 
     private fun onEvent(e: JSONObject) {
@@ -592,9 +628,27 @@ class MainActivity : Activity() {
             }
             "filters" -> { filters = e; whenFilters?.invoke(); whenFilters = null }
             "detected" -> {
+                val s = stack.lastOrNull { it.scan != null && it.loading && it.seq == e.optInt("seq") } ?: return
+                s.loading = false
+                val error = e.optString("error")
+                if (error.isNotEmpty()) {
+                    if (s === cur) say(error)
+                    return
+                }
+                val selected = (s.rows.getOrNull(s.pos) as? Row.Station)?.s?.optString("url")
                 val rows = stationsOf(e.optJSONArray("stations"))
-                say(if (rows.isEmpty()) getString(R.string.no_streams) else count(rows.size))
-                if (rows.isNotEmpty()) push(Screen(Kind.FILTER, getString(R.string.streams_found)).also { it.rows = rows })
+                if (rows.isEmpty()) {
+                    val empty = if (s.scan is StreamScan.Replacement) R.string.no_replacements else R.string.no_streams
+                    if (s === cur) say(getString(empty))
+                    return
+                }
+                val position = rows.indexOfFirst { (it as? Row.Station)?.s?.optString("url") == selected }
+                s.rows = rows
+                s.pos = if (position >= 0) position else s.pos.coerceAtMost(rows.lastIndex)
+                if (s === cur) {
+                    show()
+                    say(count(rows.size))
+                }
             }
             "search" -> {
                 val s = stack.lastOrNull { it.kind == Kind.SEARCH } ?: return
@@ -644,7 +698,9 @@ class MainActivity : Activity() {
 
     private fun station(pos: Int) = (cur.rows.getOrNull(pos) as? Row.Station)?.s
 
-    private fun isPlaying(s: JSONObject?) = s != null && Engine.playing?.optString("id") == s.optString("id")
+    private fun isPlaying(s: JSONObject?) = s != null && Engine.playing?.let {
+        it.optString("id") == s.optString("id") && it.optString("url") == s.optString("url")
+    } == true
 
     /** Focus landed on a row: a station tunes in, unless it is where the screen opened. */
     private fun landed(pos: Int) {
@@ -655,6 +711,7 @@ class MainActivity : Activity() {
         val d = dial[pos]
         if (d < 0 || pos == lastTuned) return
         lastTuned = pos
+        if (cur.scan is StreamScan.Replacement) return
         // Settings, Play a Station as I Move to It: off, a move only selects.
         if (!Engine.flag("play_on_move")) return
         if (isPlaying(station(pos))) return
@@ -672,7 +729,8 @@ class MainActivity : Activity() {
                 } else {
                     Engine.run("play", r.s)
                     // Settings, Close Lists When Playing: back to the main list.
-                    if (Engine.flag("close_lists_when_playing") && cur.kind in setOf(Kind.BROWSE, Kind.SEARCH, Kind.FILTER)) {
+                    val closeList = cur.kind in setOf(Kind.BROWSE, Kind.SEARCH, Kind.FILTER) || cur.scan is StreamScan.Page
+                    if (Engine.flag("close_lists_when_playing") && closeList) {
                         popToRoot()
                         show()
                     }
@@ -703,6 +761,16 @@ class MainActivity : Activity() {
 
     private fun stationActions(pos: Int, r: Row.Station): List<Pair<String, () -> Unit>> {
         val s = r.s
+        val copyAddress = getString(R.string.copy_address) to {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(s.optString("name"), s.optString("url")))
+            act(getString(R.string.copied))
+        }
+        val repair = cur.scan as? StreamScan.Replacement
+        if (repair != null) return listOf(
+            getString(R.string.use_stream) to { replaceStream(repair.original, s) },
+            getString(R.string.details) to { showDetails(s) },
+            copyAddress,
+        )
         val out = ArrayList<Pair<String, () -> Unit>>()
         val fav = Engine.call("is_fav", s) == true
         out += getString(if (fav) R.string.remove_favorite else R.string.add_favorite) to {
@@ -715,11 +783,11 @@ class MainActivity : Activity() {
         out += getString(R.string.history) to { Engine.call("history", s); Engine.schedule() }
         val home = s.optJSONObject("details")?.optString("homepage").orEmpty()
         if (home.isNotEmpty()) out += getString(R.string.open_homepage) to { openUrl(home) }
-        out += getString(R.string.copy_address) to {
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(s.optString("name"), s.optString("url")))
-            act(getString(R.string.copied))
+        out += copyAddress
+        if (Engine.call("in_library", s) == true) {
+            out += getString(R.string.edit_station) to { editStation(s) }
+            out += getString(R.string.find_replacement) to { findReplacement(s) }
         }
-        if (Engine.call("in_library", s) == true) out += getString(R.string.edit_station) to { editStation(s) }
         out += getString(R.string.station_sound) to { stationSound(s) }
         out += getString(R.string.schedule) to { scheduleFor(s) }
         out += getString(R.string.copy) to { clip = s to null; folderClip = null; act(getString(R.string.copied)) }
@@ -927,6 +995,29 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun replaceStream(original: JSONObject, stream: JSONObject) {
+        val id = original.optString("id")
+        val oldAddress = original.optString("url")
+        val address = stream.optString("url")
+        confirm(getString(R.string.replace_stream_ask, original.optString("name"), address)) {
+            val request = JSONObject().put("original", original).put("url", address)
+            try {
+                if (Engine.call("replace_stream", request) == true) {
+                    // Filtered screens keep snapshots of rows, so refresh their saved address too.
+                    for (screen in stack) for (row in screen.rows) {
+                        if (row is Row.Station && row.s.optString("id") == id && row.s.optString("url") == oldAddress) {
+                            row.s.put("url", address)
+                        }
+                    }
+                    back()
+                    say(getString(R.string.stream_replaced))
+                } else say(getString(R.string.station_changed))
+            } catch (e: EngineError) {
+                say(e.message ?: getString(R.string.not_saved))
+            }
+        }
+    }
+
     /** Edit Station's sound part: this station's equalizer, channels, title delay, recognition. */
     private fun stationSound(s: JSONObject) {
         val id = s.optString("id")
@@ -1092,6 +1183,13 @@ class MainActivity : Activity() {
         out += getString(R.string.recording_menu) to { recordingMenu() }
         out += getString(R.string.sound_menu) to { soundMenu() }
         out += getString(R.string.list_menu) to { listMenu() }
+        val screen = cur
+        if (screen.scan != null) {
+            if (screen.loading) out += getString(R.string.cancel_detection) to {
+                cancelScan(screen)
+                say(getString(R.string.detection_cancelled))
+            } else out += getString(R.string.refresh_results) to { scan(screen) }
+        }
         if (cur.kind == Kind.SEARCH) out += getString(R.string.search_filters) to { searchFilters() }
         if (cur.kind == Kind.BROWSE && cur.id != null) out += getString(R.string.sort) to { browseSort() }
         out += getString(R.string.schedules) to { openSchedules() }
@@ -1153,7 +1251,7 @@ class MainActivity : Activity() {
     private fun listMenu() {
         val out = ArrayList<Pair<String, () -> Unit>>()
         val here = rowPlace()
-        out += getString(R.string.filter) to { filterList() }
+        if (cur.scan !is StreamScan.Replacement) out += getString(R.string.filter) to { filterList() }
         out += getString(R.string.go_playing) to { goPlaying() }
         if (here != null) {
             out += getString(R.string.new_folder) to { newFolder(here) }
