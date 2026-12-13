@@ -965,14 +965,14 @@ impl Core {
 				json!(self.settings.muted)
 			}
 			"muted" => json!(self.settings.muted),
-			// Time-shift playback speed in steps of 0.05: faster catches up to live, slower falls behind.
+			// Time-shift playback speed in steps of 0.01: faster catches up to live, slower falls behind.
 			"speed" => {
 				if let Some(delta) = arg["delta"].as_f64() {
 					self.settings.speed += delta as f32;
 				} else if let Some(v) = arg["set"].as_f64() {
 					self.settings.speed = v as f32;
 				}
-				self.settings.speed = ((self.settings.speed * 20.0).round() / 20.0).clamp(MIN_SPEED, MAX_SPEED);
+				self.settings.speed = ((self.settings.speed * 100.0).round() / 100.0).clamp(MIN_SPEED, MAX_SPEED);
 				self.mixer(MixerCmd::Speed { speed: self.settings.speed, keep_pitch: self.settings.keep_pitch });
 				self.save_settings();
 				json!(self.settings.speed)

@@ -121,8 +121,9 @@ folders. Export as playlist file keeps folders too.
 - Player: the same commands as the now-playing line.
 - Time-shift: Pause or resume, Back and Forward by the seek step, Start of buffer,
   Go live, Previous and Next song in the buffer, Faster, Slower and Normal speed.
-  Speed runs from 0.5x to 2x in steps of 0.05. Faster catches up on a program you
-  went back in, then plays live at normal speed; slower falls behind live.
+  Speed runs from 0.5x to 2x in steps of 0.01, such as 1.01x or 0.99x. Faster
+  catches up on a program you went back in, then plays live at normal speed;
+  slower falls behind live.
 - Recording: Record or Stop recording, Pause recording, Record songs as separate
   files, Save the whole buffer, Save this song, Save the previous song, Save every
   song in the buffer, and Where are my recordings. Recordings go to Music/BlindRadio

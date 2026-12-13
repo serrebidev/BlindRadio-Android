@@ -1151,8 +1151,8 @@ class MainActivity : Activity() {
         out += getString(R.string.next_station) to { Engine.run("next_station") }
         out += getString(R.string.volume_up) to { volumeBy(5) }
         out += getString(R.string.volume_down) to { volumeBy(-5) }
-        out += getString(R.string.faster) to { speedBy(0.05) }
-        out += getString(R.string.slower) to { speedBy(-0.05) }
+        out += getString(R.string.faster) to { speedBy(0.01) }
+        out += getString(R.string.slower) to { speedBy(-0.01) }
         out += getString(R.string.mute) to { act(getString(if (Engine.call("mute") == true) R.string.muted else R.string.unmuted)) }
         out += getString(if (recording()) R.string.stop_recording else R.string.record) to { Engine.run("record") }
         if (p != null) out += getString(R.string.history) to { Engine.call("history", p); Engine.schedule() }
@@ -1210,8 +1210,8 @@ class MainActivity : Activity() {
         getString(R.string.go_live) to { Engine.run("live") },
         getString(R.string.prev_song) to { Engine.run("segment", false) },
         getString(R.string.next_song) to { Engine.run("segment", true) },
-        getString(R.string.faster) to { speedBy(0.05) },
-        getString(R.string.slower) to { speedBy(-0.05) },
+        getString(R.string.faster) to { speedBy(0.01) },
+        getString(R.string.slower) to { speedBy(-0.01) },
         getString(R.string.normal_speed) to { speedBy(null) },
     ))
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.32
+
+- Playback speed changes by 0.01x per Faster or Slower, so you can set speeds such as 1.01x or 0.99x.
+
 ## 0.3.29
 
 - Find replacement stream looks for a new address for a saved station and lets you preview and confirm the change.
