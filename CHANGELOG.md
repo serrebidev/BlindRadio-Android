@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.36
+
+- Radio Receivers is new in Browse and Search: over 1,500 radios that people share on the web. FM-DX has FM tuners by country, KiwiSDR has shortwave, medium wave and long wave, and OpenWebRX has many bands. They play, record and go into Favorites like any station.
+- Tune receiver, in Menu and in the now-playing line's actions while a receiver plays, changes its frequency and mode. On KiwiSDR and OpenWebRX you can add the frequency to Favorites. An FM-DX receiver is one radio for everyone on it, so tuning it changes what all its listeners hear; BlindRadio never does that by itself.
+- Menu, This list, Play random station plays any station from the list you are in.
+- Search remembers your last 10 names: Menu, Recent searches.
+- Station page links from Radio Garden now play, and ASX playlists can be imported.
+
 ## 0.3.32
 
 - Playback speed changes by 0.01x per Faster or Slower, so you can set speeds such as 1.01x or 0.99x.

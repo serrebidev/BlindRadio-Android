@@ -23,6 +23,7 @@ use blindradio_core::Engine;
 use blindradio_core::import;
 use blindradio_core::library::{Folder, Library, StationDest};
 use blindradio_core::output::{DeviceEvent, MixerCmd, Output, output_devices};
+use blindradio_core::receiver::{self, Kind, State};
 use blindradio_core::record::WavSave;
 use blindradio_core::schedule::{Repeat, ScheduledRecording};
 use blindradio_core::segments::{Jump, Which};
@@ -99,6 +100,11 @@ impl Sink for Shared {
 	}
 }
 
+/// A receiver still reports the old frequency this long after a step: step on from what was asked.
+const TUNE_SETTLES: Duration = Duration::from_millis(2500);
+/// Tune receiver says the frequency itself: its title, which follows the sound, stays quiet.
+const TUNE_QUIET: Duration = Duration::from_secs(8);
+
 /// Work finished on the network runtime, handed back to the main thread by `poll`.
 /// One folder's directory read: where it is filed, where it came from, what came back.
 pub(crate) type FolderRead = (StationDest, String, blindradio_core::Result<(Vec<Station>, Vec<Folder>)>);
@@ -147,6 +153,8 @@ pub struct Core {
 	last_sched_poll: Instant,
 	/// When to ask whether the SerrebiRadio list changed.
 	starter_due: Instant,
+	/// The web receiver last tuned from here: station address, Hz, when.
+	tuned: Option<(String, u64, Instant)>,
 	/// What the mixer was last told, so a dial move sends nothing new.
 	heard_eq: EqSettings,
 	heard_channels: ChannelMode,
@@ -260,6 +268,7 @@ impl Core {
 			sched_active: None,
 			last_sched_poll: Instant::now(),
 			starter_due: Instant::now() + STARTER_FIRST,
+			tuned: None,
 			last_device_poll: Instant::now(),
 			output_on: true,
 			engine,
@@ -375,6 +384,52 @@ impl Core {
 			self.settings.volume = v;
 			self.mixer(MixerCmd::Volume(v));
 		}
+	}
+
+	/// The web receiver that is playing.
+	fn receiver(&self) -> Result<(Station, State), String> {
+		let st = self.tuner.playing().ok_or("No radio receiver is playing")?;
+		let state = receiver::state(&st.url).ok_or("No radio receiver is playing")?;
+		if state.hz == 0 {
+			return Err("Receiver still connecting".into());
+		}
+		Ok((st.clone(), state))
+	}
+
+	/// `{"text": "98.5"}`, `{"up": true, "by": 5000}` (no `by`: the usual step) or `{"mode": "usb"}`.
+	fn tune_receiver(&mut self, arg: &Value) -> Result<String, String> {
+		let (st, mut state) = self.receiver()?;
+		if !state.tunable {
+			return Err("This receiver does not let listeners tune".into());
+		}
+		let from = match &self.tuned {
+			Some((url, hz, at)) if *url == st.url && at.elapsed() < TUNE_SETTLES => *hz,
+			_ => state.hz,
+		};
+		let hz = if let Some(text) = arg["text"].as_str() {
+			state.parse(text).ok_or_else(|| {
+				format!("Enter a frequency within {} - {} {}", state.number(state.low_hz), state.number(state.high_hz), state.unit())
+			})?
+		} else if let Some(up) = arg["up"].as_bool() {
+			state.step(from, arg["by"].as_u64(), up)
+		} else {
+			from
+		};
+		let mode = arg["mode"].as_str();
+		if !receiver::tune(&st.url, hz, mode) {
+			return Err("Receiver not connected".into());
+		}
+		self.tuned = Some((st.url, hz, Instant::now()));
+		state.hz = hz;
+		state.mode = state.kind.modes().iter().find(|m| Some(m.id) == mode).or(state.mode);
+		Ok(state.describe())
+	}
+
+	/// A title that only repeats what Tune receiver just said.
+	fn said_by_tuning(&self, title: &str) -> bool {
+		self.tuned.as_ref().is_some_and(|(url, _, at)| {
+			at.elapsed() < TUNE_QUIET && receiver::state(url).is_some_and(|r| r.is_frequency(title))
+		})
 	}
 
 	fn status_line(&self) -> String {
@@ -749,6 +804,7 @@ impl Core {
 					if self.settings.announce_titles
 						&& let Some(t) = &title
 						&& self.song.as_ref() != Some(t)
+						&& !self.said_by_tuning(t)
 						&& self.tuner.shift().is_none_or(|(b, s)| s.behind_seconds(&b) < 1.0)
 					{
 						// Announce events cover settled dial titles; a plain song change is said here.
@@ -756,7 +812,7 @@ impl Core {
 					}
 					self.song = title;
 				}
-				TunerEvent::Announce(text) if self.settings.announce_titles => {
+				TunerEvent::Announce(text) if self.settings.announce_titles && !self.said_by_tuning(&text) => {
 					out.push(json!({ "k": "title", "text": text }))
 				}
 				TunerEvent::Failed { name, reason, station_id } => {
@@ -1056,6 +1112,9 @@ impl Core {
 					language: pick("language"),
 					sort: sort_of(&arg["sort"]),
 				};
+				if self.settings.remember_search(&query.name) {
+					self.save_settings();
+				}
 				let (sources, seq) = (self.sources.clone(), arg["seq"].clone());
 				self.spawn(async move {
 					let stations = sources.search(&query).await;
@@ -1077,6 +1136,29 @@ impl Core {
 					let _ = tx.send(Done::Out(scan_event(seq, result)));
 				}));
 				Value::Null
+			}
+			"clear_searches" => {
+				self.settings.recent_searches.clear();
+				self.save_settings();
+				Value::Null
+			}
+			// The place in the dial of any station but the one playing.
+			"random" => json!(blindradio_core::station::random(&self.dial, self.tuner.playing().map(|p| p.id.as_str()))),
+			"is_receiver" => json!(self.tuner.playing().is_some_and(|p| receiver::state(&p.url).is_some())),
+			"receiver" => {
+				let (_, r) = self.receiver()?;
+				receiver_json(&r)
+			}
+			"receiver_tune" => json!(self.tune_receiver(&arg)?),
+			"receiver_favorite" => {
+				let (st, r) = self.receiver()?;
+				let tuned = r.saved(&st, r.link().ok_or("An FM-DX receiver has no saved frequencies")?);
+				let added = !self.library.is_favorite_station(&tuned);
+				if added {
+					self.library.toggle_favorite(&tuned);
+					self.save_library();
+				}
+				json!(added)
 			}
 			"cancel_detection" => {
 				self.cancel_scan();
@@ -1452,6 +1534,25 @@ pub unsafe extern "system" fn Java_dev_serrebi_blindradio_Native_call(
 		};
 		new_bytes(env, reply.to_string().as_bytes())
 	}
+}
+
+/// A web receiver for the Tune receiver screen.
+fn receiver_json(r: &State) -> Value {
+	json!({
+		"text": r.describe(),
+		"number": r.number(r.hz),
+		"unit": r.unit(),
+		"range": format!("{} - {} {}", r.number(r.low_hz), r.number(r.high_hz), r.unit()),
+		"station": r.station,
+		"signal": r.signal_label(),
+		"tunable": r.tunable,
+		"refused": r.refused,
+		"shared": r.kind == Kind::FmDx,
+		"savable": r.link().is_some(),
+		"mode": r.mode.map(|m| m.id),
+		"modes": r.kind.modes().iter().map(|m| json!({ "id": m.id, "name": m.label })).collect::<Vec<_>>(),
+		"steps": r.steps(),
+	})
 }
 
 #[cfg(test)]

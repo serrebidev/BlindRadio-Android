@@ -96,7 +96,7 @@ class MainActivity : Activity() {
         const val EXPORT = 2
         const val IMPORT_FOLDER = 3
         const val EXPORT_FOLDER = 4
-        val PLAYLIST_EXT = setOf("m3u", "m3u8", "m3u_plus", "pls", "xspf")
+        val PLAYLIST_EXT = setOf("m3u", "m3u8", "m3u_plus", "pls", "xspf", "asx")
         var scanSeq = 0
     }
 
@@ -473,13 +473,32 @@ class MainActivity : Activity() {
         val text = query.text.toString().trim()
         if (text.isEmpty() && s.genre == null && s.country == null && s.language == null) return
         say(getString(R.string.searching))
+        query.setText(text)
         s.seq++
         Engine.call(
             "search",
             JSONObject().put("name", text).put("genre", s.genre ?: JSONObject.NULL).put("country", s.country ?: JSONObject.NULL)
                 .put("language", s.language ?: JSONObject.NULL).put("sort", s.sort).put("seq", s.seq),
         )
+        // The engine just added it to the recent searches.
+        Engine.reloadSettings()
         Engine.schedule()
+    }
+
+    private fun recentNames() = Engine.settings.optJSONArray("recent_searches")?.strings().orEmpty()
+
+    private fun recentSearches() {
+        val names = recentNames()
+        choose(getString(R.string.recent_searches), names + getString(R.string.clear_searches)) { i ->
+            if (i < names.size) {
+                query.setText(names[i])
+                search()
+            } else {
+                Engine.call("clear_searches")
+                Engine.reloadSettings()
+                act(getString(R.string.searches_cleared))
+            }
+        }
     }
 
     private fun openBrowse(id: String?, name: String, sort: Int = -1) {
@@ -1149,6 +1168,7 @@ class MainActivity : Activity() {
         out += getString(R.string.go_live) to { Engine.run("live") }
         out += getString(R.string.prev_station) to { Engine.run("prev_station") }
         out += getString(R.string.next_station) to { Engine.run("next_station") }
+        if (p != null && Engine.call("is_receiver") == true) out += getString(R.string.tune_receiver) to { tuneReceiver() }
         out += getString(R.string.volume_up) to { volumeBy(5) }
         out += getString(R.string.volume_down) to { volumeBy(-5) }
         out += getString(R.string.faster) to { speedBy(0.01) }
@@ -1190,7 +1210,11 @@ class MainActivity : Activity() {
                 say(getString(R.string.detection_cancelled))
             } else out += getString(R.string.refresh_results) to { scan(screen) }
         }
-        if (cur.kind == Kind.SEARCH) out += getString(R.string.search_filters) to { searchFilters() }
+        if (Engine.call("is_receiver") == true) out += getString(R.string.tune_receiver) to { tuneReceiver() }
+        if (cur.kind == Kind.SEARCH) {
+            if (recentNames().isNotEmpty()) out += getString(R.string.recent_searches) to { recentSearches() }
+            out += getString(R.string.search_filters) to { searchFilters() }
+        }
         if (cur.kind == Kind.BROWSE && cur.id != null) out += getString(R.string.sort) to { browseSort() }
         out += getString(R.string.schedules) to { openSchedules() }
         out += getString(R.string.settings) to { startActivity(Intent(this, SettingsActivity::class.java)) }
@@ -1253,6 +1277,7 @@ class MainActivity : Activity() {
         val here = rowPlace()
         if (cur.scan !is StreamScan.Replacement) out += getString(R.string.filter) to { filterList() }
         out += getString(R.string.go_playing) to { goPlaying() }
+        if (cur.scan !is StreamScan.Replacement) out += getString(R.string.play_random) to { playRandom() }
         if (here != null) {
             out += getString(R.string.new_folder) to { newFolder(here) }
             if (clip != null) out += getString(R.string.paste) to { paste(here) }
@@ -1284,6 +1309,81 @@ class MainActivity : Activity() {
         val id = Engine.playing?.optString("id") ?: return say(getString(R.string.stopped))
         val i = cur.rows.indexOfFirst { it is Row.Station && it.s.optString("id") == id }
         if (i >= 0) goToQuiet(i) else say(getString(R.string.not_in_list))
+    }
+
+    /** Any station of this list but the one playing. */
+    private fun playRandom() {
+        val at = (Engine.call("random") as? Number)?.toInt() ?: return say(getString(R.string.empty))
+        val pos = dial.indexOf(at)
+        goToQuiet(pos)
+        Engine.run("play", station(pos))
+    }
+
+    /** The frequency and mode of the web receiver that is playing. */
+    private fun tuneReceiver() {
+        val start = try { Engine.call("receiver") as JSONObject } catch (e: EngineError) { return say(e.message ?: "") }
+        if (!start.optBoolean("tunable")) return say(getString(R.string.receiver_locked))
+        val f = Form(this)
+        if (start.optBoolean("shared")) f.para(getString(R.string.receiver_shared))
+        // Says each change; the details below change every second and stay quiet.
+        val said = f.para(start.getString("text")).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        lateinit var number: EditText
+        fun tune(arg: JSONObject) {
+            try {
+                said.text = Engine.call("receiver_tune", arg) as String
+                // What follows the unit is the mode.
+                number.setText(said.text.toString().substringBefore(' '))
+                Engine.schedule()
+            } catch (e: EngineError) {
+                said.text = e.message
+            }
+        }
+        val steps = start.getJSONArray("steps").let { a -> List(a.length()) { a.getInt(it) } }
+        val stepNames = listOf(getString(R.string.automatic)) + steps.map { getString(R.string.khz, java.math.BigDecimal(it).movePointLeft(3).stripTrailingZeros().toPlainString()) }
+        var by = 0
+        fun step(up: Boolean) = tune(JSONObject().put("up", up).apply { if (by > 0) put("by", steps[by - 1]) })
+        f.button(getString(R.string.tune_up)) { step(true) }
+        f.button(getString(R.string.tune_down)) { step(false) }
+        f.button("${getString(R.string.tune_step)}: ${stepNames[0]}") { b ->
+            choose(getString(R.string.tune_step), stepNames, by) { by = it; b.text = "${getString(R.string.tune_step)}: ${stepNames[it]}" }
+        }
+        val modes = start.getJSONArray("modes").objects()
+        if (modes.isNotEmpty()) {
+            var at = modes.indexOfFirst { it.getString("id") == start.optString("mode") }.coerceAtLeast(0)
+            f.button("${getString(R.string.receiver_mode)}: ${modes[at].getString("name")}") { b ->
+                choose(getString(R.string.receiver_mode), modes.map { it.getString("name") }, at) {
+                    at = it
+                    b.text = "${getString(R.string.receiver_mode)}: ${modes[it].getString("name")}"
+                    tune(JSONObject().put("mode", modes[it].getString("id")))
+                }
+            }
+        }
+        number = f.text(getString(R.string.frequency_in, start.getString("unit")), start.getString("number"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        f.button(getString(R.string.tune_to)) { tune(JSONObject().put("text", number.text.toString())) }
+        if (start.optBoolean("savable")) f.button(getString(R.string.favorite_frequency)) {
+            said.text = try {
+                getString(if (Engine.call("receiver_favorite") == true) R.string.added_favorite else R.string.already_there_plain)
+            } catch (e: EngineError) { e.message }
+        }
+        val details = f.para("")
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.tune_receiver).setView(f.scroll).setPositiveButton(R.string.close, null).show()
+        var refused = false
+        fun refresh() {
+            if (!dialog.isShowing || isDestroyed) return
+            details.text = try {
+                val r = Engine.call("receiver") as JSONObject
+                if (r.optBoolean("refused") && !refused) said.text = getString(R.string.receiver_refused)
+                refused = r.optBoolean("refused")
+                listOfNotNull(
+                    r.getString("text"),
+                    r.optString("station").takeUnless { r.isNull("station") },
+                    r.optString("signal").takeUnless { r.isNull("signal") }?.let { getString(R.string.signal, it) },
+                    getString(R.string.receiver_range, r.getString("range")),
+                ).joinToString("\n")
+            } catch (e: EngineError) { e.message }
+            f.scroll.postDelayed(::refresh, 1000)
+        }
+        refresh()
     }
 
     private fun filterList() = askText(getString(R.string.filter), getString(R.string.filter_label)) { text ->

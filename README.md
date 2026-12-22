@@ -89,13 +89,13 @@ Record, Song history, and Say what is playing. Changing the volume while muted u
   it only when it has, and adds its new stations. Nothing is removed, and a deleted
   SerrebiRadio list stays deleted.
 - Search: every directory at once, by station name. Menu, Search filters adds
-  genre, country, language and sort.
+  genre, country, language and sort. Menu, Recent searches has your last 10 names.
 - Browse: Radio Browser, TuneIn, iHeartRadio, SHOUTcast, Icecast, Live365 and the
   rest, folder by folder. Locus Sonus Soundmap carries live environmental audio.
   Credit [Locus Sonus Vitae](https://locusonus.org/) if you reuse its sounds.
   Menu, Sort changes a directory's order. Networks is sorted
   by language: English, Polish (with Polska from rstreams.ovh, the licensed Polish
-  stations on air) and Russian (Radio Record). Polska keeps its copy and downloads
+  stations on air) and Russian (Radio Record). Radio Receivers is described below. Polska keeps its copy and downloads
   again only when the file has changed; offline, the kept copy still works.
 - Menu: everything else, below.
 
@@ -106,9 +106,23 @@ address for the saved station and its future scheduled recordings.
 Back goes up one level. Playback keeps going with the screen off or in another
 app; the notification, a headset button or the TV remote's media keys control it.
 
+## Radio receivers
+
+Browse, Radio Receivers lists radios that people have connected to the web. FM-DX has FM
+tuners by country. KiwiSDR covers long wave, medium wave and shortwave. OpenWebRX covers
+whatever bands its owner set up. Play one like any station, or add one by the address of its page.
+
+While one plays, Menu, Tune receiver (also an action of the now-playing line) has Tune up,
+Tune down, the step, the mode, and a box for a frequency: kHz on shortwave, MHz on FM and
+above. Add frequency to Favorites saves a KiwiSDR or OpenWebRX receiver where it is tuned.
+
+An FM-DX receiver is one radio shared by everyone listening to it, so tuning it changes what
+they all hear. BlindRadio never tunes one unless you ask. On KiwiSDR you tune only for
+yourself. Receivers have few places, and some owners limit how long you can listen.
+
 ## Folders of playlists
 
-Import a playlist file to read M3U, M3U8, PLS or XSPF. Import folder of playlists picks a folder on the device: as a new list named after
+Import a playlist file to read M3U, M3U8, PLS, XSPF or ASX. Import folder of playlists picks a folder on the device: as a new list named after
 it, or into Custom Stations. Each playlist file in it (M3U, M3U8, PLS) becomes a
 folder named after the file, and each subfolder stays a subfolder. A station already
 in the list lands only once. Export as folder of playlists makes a new folder,
@@ -138,7 +152,7 @@ folders. Export as playlist file keeps folders too.
   reimport the original file into the same list. Existing stations keep their
   folders. Switch to grouped view to move stations within their folders.
 
-- This list: Filter this list, Go to the playing station, New folder, Paste here,
+- This list: Filter this list, Go to the playing station, Play random station, New folder, Paste here,
   New list, Import playlist file, Import folder of playlists, Export as playlist
   file, Export as folder of playlists.
 - Scheduled recordings: each one a row; its actions turn it on or off or delete it.
