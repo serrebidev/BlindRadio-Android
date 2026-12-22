@@ -9,7 +9,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The desktop repo is the engine's home; its main branch is what ships.
-blindradio-core = { git = "https://git.serrebiradio.com/serrebi/blindradio", branch = "feature/radio-receivers" }
+blindradio-core = { git = "https://git.serrebiradio.com/serrebi/blindradio", branch = "main" }
 ndk-context = "*"
 serde_json = "*"
 parking_lot = "*"
