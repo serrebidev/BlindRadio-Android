@@ -81,6 +81,9 @@ class Screen(val kind: Kind, var title: String, val id: String? = null, val plac
     var country: String? = null
     var language: String? = null
     var seq = 0
+    /** Search: rows not on screen yet, and when rows were last added. */
+    val more = mutableListOf<Row>()
+    var grownAt = 0L
 }
 
 /**
@@ -92,6 +95,8 @@ class Screen(val kind: Kind, var title: String, val id: String? = null, val plac
 class MainActivity : Activity() {
     private companion object {
         const val QUIET_MS = 600L
+        /** Search: new rows go on screen this far apart, because each time can make TalkBack read its row again. */
+        const val GROW_MS = 2000L
         const val IMPORT = 1
         const val EXPORT = 2
         const val IMPORT_FOLDER = 3
@@ -430,13 +435,7 @@ class MainActivity : Activity() {
         val s = cur
         heading.text = s.title
         query.visibility = if (s.kind == Kind.SEARCH) View.VISIBLE else View.GONE
-        val stations = JSONArray()
-        dial = IntArray(s.rows.size) { i ->
-            val r = s.rows[i]
-            if (r is Row.Station) { stations.put(r.s); stations.length() - 1 } else -1
-        }
-        Engine.call("dial", stations)
-        adapter.notifyDataSetChanged()
+        rowsChanged()
         refreshState()
         if (s.rows.isEmpty()) {
             if (s.kind == Kind.SEARCH) query.requestFocus() else list.requestFocus()
@@ -453,6 +452,17 @@ class MainActivity : Activity() {
         list.post { if (cur === s) list.getChildAt(pos - list.firstVisiblePosition)?.let(::accessibilityFocus) }
     }
 
+    /** The dial and the list follow the rows of the top screen. */
+    private fun rowsChanged() {
+        val stations = JSONArray()
+        dial = IntArray(cur.rows.size) { i ->
+            val r = cur.rows[i]
+            if (r is Row.Station) { stations.put(r.s); stations.length() - 1 } else -1
+        }
+        Engine.call("dial", stations)
+        adapter.notifyDataSetChanged()
+    }
+
     private fun push(screen: Screen) {
         stack.add(screen)
         show()
@@ -464,6 +474,7 @@ class MainActivity : Activity() {
 
     private fun openSearch() {
         if (cur.kind == Kind.SEARCH) { query.requestFocus(); return }
+        Engine.call("warm")
         push(Screen(Kind.SEARCH, getString(R.string.search)))
         query.requestFocus()
     }
@@ -475,6 +486,9 @@ class MainActivity : Activity() {
         say(getString(R.string.searching))
         query.setText(text)
         s.seq++
+        s.rows.clear()
+        s.more.clear()
+        if (s === cur) rowsChanged()
         Engine.call(
             "search",
             JSONObject().put("name", text).put("genre", s.genre ?: JSONObject.NULL).put("country", s.country ?: JSONObject.NULL)
@@ -672,10 +686,19 @@ class MainActivity : Activity() {
             "search" -> {
                 val s = stack.lastOrNull { it.kind == Kind.SEARCH } ?: return
                 if (e.optInt("seq") != s.seq) return
-                s.rows = stationsOf(e.optJSONArray("stations"))
-                s.pos = 0
-                say(if (s.rows.isEmpty()) getString(R.string.empty) else count(s.rows.size))
-                if (s === cur) show()
+                val done = e.optBoolean("done")
+                s.more.addAll(stationsOf(e.optJSONArray("stations")))
+                // The first results at once; the rest go below them, and focus stays where it is.
+                val first = s.rows.isEmpty()
+                val now = SystemClock.uptimeMillis()
+                if (s.more.isNotEmpty() && (first || done || now - s.grownAt > GROW_MS)) {
+                    s.rows.addAll(s.more)
+                    s.more.clear()
+                    s.grownAt = now
+                    if (first) s.pos = 0
+                    if (s === cur) if (first) show() else rowsChanged()
+                }
+                if (done) say(if (s.rows.isEmpty()) getString(R.string.empty) else count(s.rows.size))
             }
             "browse" -> {
                 val id = e.getString("id")

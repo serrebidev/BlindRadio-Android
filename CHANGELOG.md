@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.38
+
+- Search shows results as each directory answers. You land on the first ones right away, and the rest are added below them. Before, nothing appeared until the slowest directory was done, which took up to 8 seconds. When all have answered, BlindRadio says how many results there are.
+- Opening Search gets the big station lists ready while you type. A list that takes too long for one search is kept for the next.
+- Search looks through all of Moondust, about 65,000 stations in every country. Before, it covered 12 countries and often ran out of time. BlindRadio keeps a copy, so this part also works when Moondust cannot be reached.
+- Networks has 29 new networks, among them Radio France, Radio-Canada, Radio România, BFBS, Nation Radio, UrbanRadio.com, CBN Radio, RNE, RTHK, ERR and WWCR, and new language folders: Chinese, Estonian, French, Japanese, Romanian and Spanish.
+- More stations in existing networks: classical, jazz and music stations in NPR, 16 in ABC Australia, 12 in SABC, 9 each in Rova and ARN Australia, Velvet and ParaSoul in Radio Paradise, Kool FM, SWU.FM and Rinse France in Rinse FM, and more in Party Vibe, 181.fm, KCRW, 1.FM, Moody Radio, Boom Radio and Minnesota Public Radio.
+- Better sound: nearly all BBC stations, Radio Paradise and KEXP play at 320k, and KCRW, GBH and Maine Public at 256k. SomaFM, K-LOVE, Air1, RNZ, ARN Australia, WFMU and some Triple M stations are better too. These use more data. KEXP, WFUV and WBAI play again. A station you saved earlier keeps its old address; add it again from Networks to get the new one.
+- Detect streams on a web page lists every stream a page or server has. Before, it stopped at 40, so a big server such as Global's showed only part of its nearly 300.
+
 ## 0.3.37
 
 - Locus Sonus opens again in Browse, and its microphones are back in Search. The site changed its list.

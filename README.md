@@ -88,14 +88,17 @@ Record, Song history, and Say what is playing. Changing the volume while muted u
   itself: at start and every six hours BlindRadio asks whether it changed, downloads
   it only when it has, and adds its new stations. Nothing is removed, and a deleted
   SerrebiRadio list stays deleted.
-- Search: every directory at once, by station name. Menu, Search filters adds
+- Search: every directory at once, by station name. Results appear as each directory
+  answers, and the rest are added below while you listen. Opening Search downloads the
+  big station lists, up to about 20 MB the first time. Menu, Search filters adds
   genre, country, language and sort. Menu, Recent searches has your last 10 names.
 - Browse: Radio Browser, TuneIn, iHeartRadio, SHOUTcast, Icecast, Live365 and the
   rest, folder by folder. Locus Sonus Soundmap carries live environmental audio.
   Credit [Locus Sonus Vitae](https://locusonus.org/) if you reuse its sounds.
   Menu, Sort changes a directory's order. Networks is sorted
-  by language: English, Polish (with Polska from rstreams.ovh, the licensed Polish
-  stations on air) and Russian (Radio Record). Radio Receivers is described below. Polska keeps its copy and downloads
+  by language: Chinese (RTHK), English, Estonian (ERR), French (Radio France, Radio-Canada), Japanese
+  (J1 Radio), Polish (with Polska from rstreams.ovh, the licensed Polish
+  stations on air), Romanian (Radio România), Russian (Radio Record) and Spanish (RNE). Radio Receivers is described below. Polska keeps its copy and downloads
   again only when the file has changed; offline, the kept copy still works.
 - Menu: everything else, below.
 

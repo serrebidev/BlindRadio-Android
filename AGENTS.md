@@ -23,6 +23,7 @@ Engine = `blindradio-core` from `serrebi/blindradio` main, git dep. No engine co
 - Screen open: row it lands on never tunes (`quietRow`), and nothing tunes for 600 ms (`QUIET_MS`): ListView fires its own first selection in D-pad mode.
 - Messages = polite live region `message`. Same text twice: trailing space, else no announce.
 - Rebind visible rows in place on play change. `notifyDataSetChanged` moves TalkBack.
+- `search` event = one per directory, same `seq`, then `done`. Rows only added at the end, at most every `GROW_MS`: `rowsChanged()`, never `show()`.
 - All engine calls on main thread. Core `Output` is not Send.
 - Output paused while nothing plays (`Output::set_paused`): AAudio running = phone never sleeps.
 - Time-shift default 5 min on Android (first run only): ~11 MB/min RAM, TV has 2 GB.

@@ -131,6 +131,7 @@ pub struct Core {
 	done_tx: Sender<Done>,
 	done_rx: Receiver<Done>,
 	scan_task: Option<tokio::task::JoinHandle<()>>,
+	search_task: Option<tokio::task::JoinHandle<()>>,
 	/// The stations of the list on screen, for dial tuning by index.
 	dial: Vec<Station>,
 	song: Option<String>,
@@ -255,6 +256,7 @@ impl Core {
 			done_tx,
 			done_rx,
 			scan_task: None,
+			search_task: None,
 			dial: Vec::new(),
 			song: None,
 			heard: None,
@@ -1115,11 +1117,24 @@ impl Core {
 				if self.settings.remember_search(&query.name) {
 					self.save_settings();
 				}
-				let (sources, seq) = (self.sources.clone(), arg["seq"].clone());
-				self.spawn(async move {
-					let stations = sources.search(&query).await;
-					Done::Out(json!({ "k": "search", "seq": seq, "stations": stations }))
-				});
+				let (sources, seq, tx) = (self.sources.clone(), arg["seq"].clone(), self.done_tx.clone());
+				if let Some(older) = self.search_task.take() {
+					older.abort();
+				}
+				// One event for each directory with results, then one that says it is over.
+				self.search_task = Some(self.engine.ctx.rt.spawn(async move {
+					let event = |stations: &[Station], done: bool| {
+						Done::Out(json!({ "k": "search", "seq": seq, "stations": stations, "done": done }))
+					};
+					sources.search_each(&query, |found| tx.send(event(&found, false)).is_ok()).await;
+					let _ = tx.send(event(&[], true));
+				}));
+				Value::Null
+			}
+			// Search is open: get the lists it looks through whole.
+			"warm" => {
+				let sources = self.sources.clone();
+				self.engine.ctx.rt.spawn(async move { sources.warm().await });
 				Value::Null
 			}
 			"detect" => {
