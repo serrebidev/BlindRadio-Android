@@ -391,7 +391,8 @@ impl Core {
 	/// The web receiver that is playing.
 	fn receiver(&self) -> Result<(Station, State), String> {
 		let st = self.tuner.playing().ok_or("No radio receiver is playing")?;
-		let state = receiver::state(&st.url).ok_or("No radio receiver is playing")?;
+		let state = receiver::state(&st.url)
+			.ok_or_else(|| if receiver::is_known(&st.url) { "Receiver not connected" } else { "No radio receiver is playing" })?;
 		if state.hz == 0 {
 			return Err("Receiver still connecting".into());
 		}
