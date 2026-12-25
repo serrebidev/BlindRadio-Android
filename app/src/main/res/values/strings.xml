@@ -139,6 +139,8 @@
     <string name="sync_failed">Favorites not synced: %s</string>
     <string name="no_folder_picker">This device has no folder picker</string>
     <string name="receiver_mode">Mode</string>
+    <string name="receiver_moved">Receiver moved to %s</string>
+    <string name="other_listeners">Other listeners: %d</string>
     <string name="receiver_range">Range %s</string>
     <string name="signal">Signal %s</string>
     <string name="tune_up">Tune up</string>

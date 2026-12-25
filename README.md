@@ -114,13 +114,14 @@ app; the notification, a headset button or the TV remote's media keys control it
 
 ## Radio receivers
 
-Browse, Radio Receivers lists radios that people have connected to the web. FM-DX has FM
-tuners by country. KiwiSDR covers long wave, medium wave and shortwave. OpenWebRX covers
-whatever bands its owner set up. Play one like any station, or add one by the address of its page.
+Browse, Radio Receivers lists radios that people have connected to the web. FM Radio
+(FM-DX) has FM tuners by country; some also receive long wave, medium wave and shortwave.
+Shortwave (KiwiSDR) covers long wave, medium wave and shortwave. Many Bands (OpenWebRX) covers
+whatever its owner set up. Play one like any station, or add one by the address of its page.
 
 While one plays, Menu, Tune receiver (also an action of the now-playing line) has Tune up,
-Tune down, the step, the mode, and a box for a frequency: kHz on shortwave, MHz on FM and
-above. Add frequency to Favorites saves a KiwiSDR or OpenWebRX receiver where it is tuned.
+Tune down, the step, a box for a frequency, and the mode. The box is in kHz on shortwave and in
+MHz on FM and above. Add frequency to Favorites saves a KiwiSDR or OpenWebRX receiver where it is tuned.
 
 - Filter width (KiwiSDR and OpenWebRX): how much of the band you hear. Narrow it to cut out a
   station next to yours. Automatic is the mode's own width, and a new mode goes back to it.
@@ -139,7 +140,8 @@ for two-way radio, mostly above 30 MHz. Wide FM for FM broadcast stations. If a 
 duck, change between USB and LSB.
 
 An FM-DX receiver is one radio shared by everyone listening to it, so tuning it changes what
-they all hear. BlindRadio never tunes one unless you ask. On KiwiSDR you tune only for
+they all hear. Tune receiver says how many others are listening, and where the receiver went
+when somebody else tunes it. BlindRadio never tunes one unless you ask. On KiwiSDR you tune only for
 yourself. Receivers have few places, and some owners limit how long you can listen.
 
 ## Folders of playlists

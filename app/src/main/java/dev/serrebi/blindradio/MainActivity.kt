@@ -1388,12 +1388,15 @@ class MainActivity : Activity() {
     /** The frequency and mode of the web receiver that is playing. */
     private fun tuneReceiver() {
         val start = try { Engine.call("receiver") as JSONObject } catch (e: EngineError) { return say(e.message ?: "") }
-        if (!start.optBoolean("tunable")) return say(getString(R.string.receiver_locked))
+        if (!start.optBoolean("tunable")) return say("${getString(R.string.receiver_locked)}. ${start.getString("summary")}")
         val f = Form(this)
-        if (start.optBoolean("shared")) f.para(getString(R.string.receiver_shared))
+        fun others(r: JSONObject) = if (r.isNull("others")) null else getString(R.string.other_listeners, r.getInt("others"))
+        if (start.optBoolean("shared")) f.para(listOfNotNull(getString(R.string.receiver_shared), others(start)).joinToString(" "))
         // Says each change; the details below change every second and stay quiet.
         val said = f.para(start.getString("text")).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         lateinit var number: EditText
+        // The frequency asked for last, or the one it was found on.
+        var at = start.getString("number")
         var now = start
         // The receiver still reports the old state this long after a change.
         var asked = 0L
@@ -1410,7 +1413,8 @@ class MainActivity : Activity() {
                 asked = SystemClock.uptimeMillis()
                 said.text = Engine.call("receiver_tune", arg) as String
                 // What follows the unit is the mode.
-                number.setText(said.text.toString().substringBefore(' '))
+                at = said.text.toString().substringBefore(' ')
+                number.setText(at)
                 Engine.schedule()
             } catch (e: EngineError) {
                 said.text = e.message
@@ -1425,6 +1429,8 @@ class MainActivity : Activity() {
         f.button("${getString(R.string.tune_step)}: ${stepNames[0]}") { b ->
             choose(getString(R.string.tune_step), stepNames, by) { by = it; b.text = "${getString(R.string.tune_step)}: ${stepNames[it]}" }
         }
+        number = f.text(getString(R.string.frequency_in, start.getString("unit")), start.getString("number"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        f.button(getString(R.string.tune_to)) { tune(JSONObject().put("text", number.text.toString())) }
         val modes = start.getJSONArray("modes").objects()
         // Each button says its value; the labels follow the receiver, which changes some by itself.
         val labels = ArrayList<Pair<Button, (JSONObject) -> String>>()
@@ -1476,8 +1482,6 @@ class MainActivity : Activity() {
         }
         val mono = if (start.isNull("mono")) null else f.check(getString(R.string.force_mono), start.getBoolean("mono"))
         mono?.setOnClickListener { change("mono", mono.isChecked) }
-        number = f.text(getString(R.string.frequency_in, start.getString("unit")), start.getString("number"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        f.button(getString(R.string.tune_to)) { tune(JSONObject().put("text", number.text.toString())) }
         if (start.optBoolean("savable")) f.button(getString(R.string.favorite_frequency)) {
             said.text = try {
                 getString(if (Engine.call("receiver_favorite") == true) R.string.added_favorite else R.string.already_there_plain)
@@ -1491,10 +1495,17 @@ class MainActivity : Activity() {
             if (!dialog.isShowing || isDestroyed) return
             details.text = try {
                 val r = Engine.call("receiver") as JSONObject
-                if (r.optBoolean("refused") && !refused) said.text = getString(R.string.receiver_refused)
+                val failed = r.optBoolean("refused") && !refused
+                if (failed) said.text = "${getString(R.string.receiver_refused)}, ${r.getString("text")}"
                 refused = r.optBoolean("refused")
                 now = r
-                if (SystemClock.uptimeMillis() - asked > RECEIVER_SETTLES_MS) {
+                if (!r.optBoolean("waiting") && (refused || SystemClock.uptimeMillis() - asked > RECEIVER_SETTLES_MS)) {
+                    if (r.getString("number") != at) {
+                        // Somebody else tuned it. A number being typed stays.
+                        if (number.text.toString() == at) number.setText(r.getString("number"))
+                        at = r.getString("number")
+                        if (!failed) said.text = getString(R.string.receiver_moved, r.getString("text"))
+                    }
                     for ((button, label) in labels) label(r).let { if (button.text.toString() != it) button.text = it }
                     if (mono != null && !r.isNull("mono")) mono.isChecked = r.getBoolean("mono")
                 }
@@ -1503,6 +1514,7 @@ class MainActivity : Activity() {
                     r.getString("text"),
                     r.optString("station").takeUnless { r.isNull("station") },
                     r.optString("signal").takeUnless { r.isNull("signal") }?.let { getString(R.string.signal, it) },
+                    others(r),
                     getString(R.string.receiver_range, r.getString("range")),
                 ).joinToString("\n")
             } catch (e: EngineError) { e.message }

@@ -156,7 +156,7 @@ dependencies = [
 [[package]]
 name = "blindradio-core"
 version = "0.3.38"
-source = "git+https://git.serrebiradio.com/serrebi/blindradio?branch=listening-tools#2ebb4583fb1e0a99cf2e9735ed8770a33df2ac00"
+source = "git+https://git.serrebiradio.com/serrebi/blindradio?branch=listening-tools#b0e3a9912c253ce45f841e00c252b09d85c91c71"
 dependencies = [
  "aes",
  "base64",

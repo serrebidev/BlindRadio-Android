@@ -402,15 +402,15 @@ impl Core {
 	fn tune_receiver(&mut self, arg: &Value) -> Result<String, String> {
 		let (st, mut state) = self.receiver()?;
 		if !state.tunable {
-			return Err("This receiver does not let listeners tune".into());
+			return Err(format!("This receiver does not let listeners tune. {}", state.summary()));
 		}
 		let from = match &self.tuned {
-			Some((url, hz, at)) if *url == st.url && at.elapsed() < TUNE_SETTLES => *hz,
+			Some((url, hz, at)) if *url == st.url && (state.waiting || at.elapsed() < TUNE_SETTLES) => *hz,
 			_ => state.hz,
 		};
 		let hz = if let Some(text) = arg["text"].as_str() {
 			state.parse(text).ok_or_else(|| {
-				format!("Enter a frequency within {} - {} {}", state.number(state.low_hz), state.number(state.high_hz), state.unit())
+				format!("Enter a frequency within {}", state.range())
 			})?
 		} else if let Some(up) = arg["up"].as_bool() {
 			state.step(from, arg["by"].as_u64(), up)
@@ -1603,7 +1603,10 @@ fn receiver_json(r: &State) -> Value {
 		"text": r.describe(),
 		"number": r.number(r.hz),
 		"unit": r.unit(),
-		"range": format!("{} - {} {}", r.number(r.low_hz), r.number(r.high_hz), r.unit()),
+		"range": r.range(),
+		"summary": r.summary(),
+		"others": r.others,
+		"waiting": r.waiting,
 		"station": r.station,
 		"signal": r.signal_label(),
 		"tunable": r.tunable,

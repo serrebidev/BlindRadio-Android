@@ -5,6 +5,14 @@
 - Search puts the best match first again: the station with exactly the name you typed, then names that begin with it, then names that contain it, popular ones first. In 0.3.38 results came in the order the directories answered, so "slam" could give you Radio Islam before SLAM!.
 - Search finds a station without its filler words: "slam fm" finds SLAM!.
 - Tune receiver has more controls. KiwiSDR and OpenWebRX receivers have a filter width. OpenWebRX receivers also have squelch and, where the receiver offers them, decoders that turn Morse code, RTTY and PSK into text you can read. FM-DX receivers that allow it can be forced to mono, which changes the sound for everyone listening.
+- FM-DX receivers stay where you tune them. BlindRadio did not show up as a listener, so a receiver with nobody else on it could go back to its owner's frequency after ten seconds, or turn off.
+- On FM-DX, Tune receiver says how many others are listening before you change what they hear, and tells you when somebody else tunes the receiver. The frequency box follows. If a change did not take, you hear the frequency it is still on.
+- FM-DX receivers use the range their owner allows. Before, BlindRadio offered 64 to 108 MHz on all of them. Receivers that are on long wave, medium wave or shortwave can be tuned there; before, one step moved them up to FM.
+- FM steps in the Americas go from channel to channel, such as 98.5 to 98.7.
+- FM-DX stations are named by their transmitter and its city when the receiver knows them, so weak signals no longer give garbled names.
+- Where a receiver's owner does not let listeners tune, Tune receiver says the frequency, station and signal.
+- Tune receiver has the frequency box right after the steps, before the mode and the filters.
+- Radio Receivers in Browse says what each kind is for: FM Radio (FM-DX), Shortwave (KiwiSDR) and Many Bands (OpenWebRX).
 - Automatic steps on a KiwiSDR follow the channels its owner has set for each band.
 - Favorites can stay the same on several devices, also with BlindRadio on a computer, through a folder that Syncthing or another app keeps in step. Choose the folder in Settings on each device. The files in it are plain text.
 - Detect streams on a web page finds more. When a page shows no stream, BlindRadio looks for stations in Moondust with that home page. Global Player, RadioPlay and Radio.co pages are read directly. Listener counts are shown where the server gives them.
