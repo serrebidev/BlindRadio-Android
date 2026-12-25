@@ -82,8 +82,9 @@ class Screen(val kind: Kind, var title: String, val id: String? = null, val plac
     var country: String? = null
     var language: String? = null
     var seq = 0
-    /** Search: rows not on screen yet, and when rows were last added. */
-    val more = mutableListOf<Row>()
+    /** Search: every result, best match first; whether some are not on screen yet; when rows were last added. */
+    val found = mutableListOf<Row>()
+    var more = false
     var grownAt = 0L
 }
 
@@ -509,7 +510,8 @@ class MainActivity : Activity() {
         query.setText(text)
         s.seq++
         s.rows.clear()
-        s.more.clear()
+        s.found.clear()
+        s.more = false
         if (s === cur) rowsChanged()
         Engine.call(
             "search",
@@ -710,13 +712,18 @@ class MainActivity : Activity() {
                 val s = stack.lastOrNull { it.kind == Kind.SEARCH } ?: return
                 if (e.optInt("seq") != s.seq) return
                 val done = e.optBoolean("done")
-                s.more.addAll(stationsOf(e.optJSONArray("stations")))
-                // The first results at once; the rest go below them, and focus stays where it is.
+                val at = e.optJSONArray("at")
+                stationsOf(e.optJSONArray("stations")).forEachIndexed { i, row -> s.found.add(at!!.getInt(i), row) }
+                if (at != null && at.length() > 0) s.more = true
+                // The first results at once. Later ones go in below the row you are on, best match
+                // first: a row added above it would move TalkBack.
                 val first = s.rows.isEmpty()
                 val now = SystemClock.uptimeMillis()
-                if (s.more.isNotEmpty() && (first || done || now - s.grownAt > GROW_MS)) {
-                    s.rows.addAll(s.more)
-                    s.more.clear()
+                if (s.more && (first || done || now - s.grownAt > GROW_MS)) {
+                    val kept = s.rows.take(if (first) 0 else s.pos + 1)
+                    val above = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Row, Boolean>()).apply { addAll(kept) }
+                    s.rows = (kept + s.found.filter { it !in above }).toMutableList()
+                    s.more = false
                     s.grownAt = now
                     if (first) s.pos = 0
                     if (s === cur) if (first) show() else rowsChanged()

@@ -2,6 +2,8 @@
 
 ## 0.3.39
 
+- Search puts the best match first again: the station with exactly the name you typed, then names that begin with it, then names that contain it, popular ones first. In 0.3.38 results came in the order the directories answered, so "slam" could give you Radio Islam before SLAM!.
+- Search finds a station without its filler words: "slam fm" finds SLAM!.
 - Tune receiver has more controls. KiwiSDR and OpenWebRX receivers have a filter width. OpenWebRX receivers also have squelch and, where the receiver offers them, decoders that turn Morse code, RTTY and PSK into text you can read. FM-DX receivers that allow it can be forced to mono, which changes the sound for everyone listening.
 - Automatic steps on a KiwiSDR follow the channels its owner has set for each band.
 - Favorites can stay the same on several devices, also with BlindRadio on a computer, through a folder that Syncthing or another app keeps in step. Choose the folder in Settings on each device. The files in it are plain text.

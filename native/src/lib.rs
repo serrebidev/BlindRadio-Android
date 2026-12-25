@@ -1147,11 +1147,13 @@ impl Core {
 				}
 				// One event for each directory with results, then one that says it is over.
 				self.search_task = Some(self.engine.ctx.rt.spawn(async move {
-					let event = |stations: &[Station], done: bool| {
-						Done::Out(json!({ "k": "search", "seq": seq, "stations": stations, "done": done }))
+					// `at`: the row each station goes in, one after the other.
+					let event = |found: Vec<(usize, Station)>, done: bool| {
+						let (at, stations): (Vec<usize>, Vec<Station>) = found.into_iter().unzip();
+						Done::Out(json!({ "k": "search", "seq": seq, "at": at, "stations": stations, "done": done }))
 					};
-					sources.search_each(&query, |found| tx.send(event(&found, false)).is_ok()).await;
-					let _ = tx.send(event(&[], true));
+					sources.search_each(&query, |found| tx.send(event(found, false)).is_ok()).await;
+					let _ = tx.send(event(Vec::new(), true));
 				}));
 				Value::Null
 			}

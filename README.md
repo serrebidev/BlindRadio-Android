@@ -90,8 +90,9 @@ Record, Song history, and Say what is playing. Changing the volume while muted u
   itself: at start and every six hours BlindRadio asks whether it changed, downloads
   it only when it has, and adds its new stations. Nothing is removed, and a deleted
   SerrebiRadio list stays deleted.
-- Search: every directory at once, by station name. Results appear as each directory
-  answers, and the rest are added below while you listen. Opening Search downloads the
+- Search: every directory at once, by station name. The best match comes first:
+  exactly the name you typed, then names that begin with it, then names that contain it, popular
+  ones first. More results are added below your row while you listen. Opening Search downloads the
   big station lists, up to about 20 MB the first time. Menu, Search filters adds
   genre, country, language and sort. Menu, Recent searches has your last 10 names.
 - Browse: Radio Browser, TuneIn, iHeartRadio, SHOUTcast, Icecast, Live365 and the
