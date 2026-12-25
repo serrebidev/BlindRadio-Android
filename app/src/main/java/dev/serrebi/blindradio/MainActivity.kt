@@ -13,6 +13,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.MediaScannerConnection
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -97,6 +98,9 @@ class MainActivity : Activity() {
         const val QUIET_MS = 600L
         /** Search: new rows go on screen this far apart, because each time can make TalkBack read its row again. */
         const val GROW_MS = 2000L
+        /** How often the favorites sync looks whether it is due. */
+        const val SYNC_TICK_MS = 3000L
+        const val RECEIVER_SETTLES_MS = 2500L
         const val IMPORT = 1
         const val EXPORT = 2
         const val IMPORT_FOLDER = 3
@@ -158,12 +162,30 @@ class MainActivity : Activity() {
         Updater.daily(this, ::say)
     }
 
+    private val sync by lazy { FavoritesSync(applicationContext, ::synced) { say(getString(R.string.sync_failed, it)) } }
+
+    private fun syncTick() {
+        if (!Engine.visible || Engine.listener != ::onEvent) return
+        // Not under an open window: it may be about a favorite that is about to move.
+        if (hasWindowFocus()) sync.tick(SystemClock.uptimeMillis())
+        list.postDelayed(syncTicker, SYNC_TICK_MS)
+    }
+
+    private val syncTicker = Runnable(::syncTick)
+
+    /** Another device changed the favorites. */
+    private fun synced() {
+        if (!isDestroyed && (cur.kind == Kind.MAIN || cur.kind == Kind.LEVEL)) reload()
+    }
+
     override fun onStart() {
         super.onStart()
         Engine.visible = true
         if (Engine.started) {
             Engine.listener = ::onEvent
             refreshState()
+            list.removeCallbacks(syncTicker)
+            list.postDelayed(syncTicker, SYNC_TICK_MS)
         }
     }
 
@@ -663,6 +685,7 @@ class MainActivity : Activity() {
             "detected" -> {
                 val s = stack.lastOrNull { it.scan != null && it.loading && it.seq == e.optInt("seq") } ?: return
                 s.loading = false
+                chime()
                 val error = e.optString("error")
                 if (error.isNotEmpty()) {
                     if (s === cur) say(error)
@@ -698,6 +721,7 @@ class MainActivity : Activity() {
                     if (first) s.pos = 0
                     if (s === cur) if (first) show() else rowsChanged()
                 }
+                if (done) chime()
                 if (done) say(if (s.rows.isEmpty()) getString(R.string.empty) else count(s.rows.size))
             }
             "browse" -> {
@@ -1295,6 +1319,18 @@ class MainActivity : Activity() {
         getString(R.string.sleep) to { sleepDialog() },
     ))
 
+    /** The sound for a finished search, when it is on. */
+    private fun chime() {
+        if (!Engine.settings.optBoolean("search_sound")) return
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 40)
+            tone.startTone(ToneGenerator.TONE_PROP_ACK, 200)
+            list.postDelayed(tone::release, 600)
+        } catch (_: RuntimeException) {
+            // No free audio track: the count is spoken anyway.
+        }
+    }
+
     private fun listMenu() {
         val out = ArrayList<Pair<String, () -> Unit>>()
         val here = rowPlace()
@@ -1351,8 +1387,20 @@ class MainActivity : Activity() {
         // Says each change; the details below change every second and stay quiet.
         val said = f.para(start.getString("text")).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         lateinit var number: EditText
+        var now = start
+        // The receiver still reports the old state this long after a change.
+        var asked = 0L
+        fun change(name: String, value: Any?): Boolean = try {
+            Engine.call("receiver_change", JSONObject().put(name, value ?: JSONObject.NULL))
+            asked = SystemClock.uptimeMillis()
+            true
+        } catch (e: EngineError) {
+            said.text = e.message
+            false
+        }
         fun tune(arg: JSONObject) {
             try {
+                asked = SystemClock.uptimeMillis()
                 said.text = Engine.call("receiver_tune", arg) as String
                 // What follows the unit is the mode.
                 number.setText(said.text.toString().substringBefore(' '))
@@ -1371,16 +1419,56 @@ class MainActivity : Activity() {
             choose(getString(R.string.tune_step), stepNames, by) { by = it; b.text = "${getString(R.string.tune_step)}: ${stepNames[it]}" }
         }
         val modes = start.getJSONArray("modes").objects()
-        if (modes.isNotEmpty()) {
-            var at = modes.indexOfFirst { it.getString("id") == start.optString("mode") }.coerceAtLeast(0)
-            f.button("${getString(R.string.receiver_mode)}: ${modes[at].getString("name")}") { b ->
-                choose(getString(R.string.receiver_mode), modes.map { it.getString("name") }, at) {
-                    at = it
-                    b.text = "${getString(R.string.receiver_mode)}: ${modes[it].getString("name")}"
-                    tune(JSONObject().put("mode", modes[it].getString("id")))
+        // Each button says its value; the labels follow the receiver, which changes some by itself.
+        val labels = ArrayList<Pair<Button, (JSONObject) -> String>>()
+        fun setting(label: (JSONObject) -> String, pick: (Button) -> Unit) { labels += f.button(label(start), pick) to label }
+        fun named(title: Int, value: String) = "${getString(title)}: $value"
+        fun nameIn(all: List<JSONObject>, id: String, none: Int) = all.firstOrNull { it.getString("id") == id }?.getString("name") ?: getString(none)
+        if (modes.isNotEmpty()) setting({ named(R.string.receiver_mode, nameIn(modes, it.optString("mode"), R.string.automatic)) }) { b ->
+            choose(getString(R.string.receiver_mode), modes.map { it.getString("name") }, modes.indexOfFirst { it.getString("id") == now.optString("mode") }.coerceAtLeast(0)) {
+                b.text = named(R.string.receiver_mode, modes[it].getString("name"))
+                tune(JSONObject().put("mode", modes[it].getString("id")))
+            }
+        }
+        val automatic = getString(R.string.automatic)
+        if (start.getJSONArray("widths").length() > 0) setting({ r -> named(R.string.filter_width, if (r.isNull("width")) automatic else getString(R.string.khz, r.getString("width"))) }) { b ->
+            fun set(width: String) {
+                if (change("width", width)) b.text = named(R.string.filter_width, if (width.isEmpty()) automatic else getString(R.string.khz, width))
+            }
+            val widths = now.getJSONArray("widths").strings()
+            val at = if (now.isNull("width")) 0 else (widths.indexOf(now.getString("width")) + 1).takeIf { it > 0 } ?: (widths.size + 1)
+            choose(getString(R.string.filter_width), listOf(automatic) + widths.map { getString(R.string.khz, it) } + getString(R.string.other_width), at) {
+                when (it) {
+                    0 -> set("")
+                    widths.size + 1 -> askText(getString(R.string.filter_width), getString(R.string.filter_width_khz), if (now.isNull("width")) "" else now.getString("width"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL, ::set)
+                    else -> set(widths[it - 1])
                 }
             }
         }
+        val squelches = start.getJSONArray("squelches").let { a -> List(a.length()) { a.getInt(it) } }
+        val off = getString(R.string.off)
+        if (squelches.isNotEmpty()) setting({ r -> named(R.string.squelch, if (r.isNull("squelch")) off else getString(R.string.dbm, r.getInt("squelch"))) }) { b ->
+            val names = listOf(off) + squelches.map { getString(R.string.dbm, it) }
+            choose(getString(R.string.squelch), names, if (now.isNull("squelch")) 0 else squelches.indexOf(now.getInt("squelch")) + 1) {
+                if (change("squelch", squelches.getOrNull(it - 1))) b.text = named(R.string.squelch, names[it])
+            }
+        }
+        val decoders = start.getJSONArray("decoders").objects()
+        if (decoders.isNotEmpty()) {
+            setting({ named(R.string.text_decoder, nameIn(decoders, it.optString("decoder"), R.string.off)) }) { b ->
+                val names = listOf(off) + decoders.map { it.getString("name") }
+                choose(getString(R.string.text_decoder), names, decoders.indexOfFirst { it.getString("id") == now.optString("decoder") } + 1) {
+                    if (change("decoder", decoders.getOrNull(it - 1)?.getString("id"))) b.text = named(R.string.text_decoder, names[it])
+                }
+            }
+            setting({ named(R.string.decoder_tone, getString(R.string.hz, it.optString("tone"))) }) { b ->
+                askText(getString(R.string.decoder_tone), getString(R.string.decoder_tone_hz), now.optString("tone"), InputType.TYPE_CLASS_NUMBER) {
+                    if (change("tone", it)) b.text = named(R.string.decoder_tone, getString(R.string.hz, it))
+                }
+            }
+        }
+        val mono = if (start.isNull("mono")) null else f.check(getString(R.string.force_mono), start.getBoolean("mono"))
+        mono?.setOnClickListener { change("mono", mono.isChecked) }
         number = f.text(getString(R.string.frequency_in, start.getString("unit")), start.getString("number"), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         f.button(getString(R.string.tune_to)) { tune(JSONObject().put("text", number.text.toString())) }
         if (start.optBoolean("savable")) f.button(getString(R.string.favorite_frequency)) {
@@ -1389,6 +1477,7 @@ class MainActivity : Activity() {
             } catch (e: EngineError) { e.message }
         }
         val details = f.para("")
+        val decoded = if (decoders.isEmpty()) null else { f.heading(getString(R.string.decoded_text)); f.para("") }
         val dialog = AlertDialog.Builder(this).setTitle(R.string.tune_receiver).setView(f.scroll).setPositiveButton(R.string.close, null).show()
         var refused = false
         fun refresh() {
@@ -1397,6 +1486,12 @@ class MainActivity : Activity() {
                 val r = Engine.call("receiver") as JSONObject
                 if (r.optBoolean("refused") && !refused) said.text = getString(R.string.receiver_refused)
                 refused = r.optBoolean("refused")
+                now = r
+                if (SystemClock.uptimeMillis() - asked > RECEIVER_SETTLES_MS) {
+                    for ((button, label) in labels) label(r).let { if (button.text.toString() != it) button.text = it }
+                    if (mono != null && !r.isNull("mono")) mono.isChecked = r.getBoolean("mono")
+                }
+                decoded?.let { if (it.text.toString() != r.getString("decoded")) it.text = r.getString("decoded") }
                 listOfNotNull(
                     r.getString("text"),
                     r.optString("station").takeUnless { r.isNull("station") },

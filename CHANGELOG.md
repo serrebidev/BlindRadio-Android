@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.39
+
+- Tune receiver has more controls. KiwiSDR and OpenWebRX receivers have a filter width. OpenWebRX receivers also have squelch and, where the receiver offers them, decoders that turn Morse code, RTTY and PSK into text you can read. FM-DX receivers that allow it can be forced to mono, which changes the sound for everyone listening.
+- Automatic steps on a KiwiSDR follow the channels its owner has set for each band.
+- Favorites can stay the same on several devices, also with BlindRadio on a computer, through a folder that Syncthing or another app keeps in step. Choose the folder in Settings on each device. The files in it are plain text.
+- Detect streams on a web page finds more. When a page shows no stream, BlindRadio looks for stations in Moondust with that home page. Global Player, RadioPlay and Radio.co pages are read directly. Listener counts are shown where the server gives them.
+- Networks has Sveriges Radio, 36 stations at 320k, in a new Swedish folder.
+- Settings has a new choice to play a sound when a search is done. It is off at first.
+
 ## 0.3.38
 
 - Search shows results as each directory answers. You land on the first ones right away, and the rest are added below them. Before, nothing appeared until the slowest directory was done, which took up to 8 seconds. When all have answered, BlindRadio says how many results there are.

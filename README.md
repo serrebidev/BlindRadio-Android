@@ -76,6 +76,8 @@ Record, Song history, and Say what is playing. Changing the volume while muted u
   Both start with the address on the clipboard when it holds one whole web address.
   Detection follows a site's Listen Live links and pop-up players, and reads Triton
   (player.listenlive.co) and SecureNet players, used by many North American stations.
+  Global Player, RadioPlay and Radio.co pages are read too. When a page shows no stream, stations in
+  Moondust with that home page are listed.
   iHeartRadio station sites (kube933.iheart.com) and live pages (iheart.com/live/z100-1469/)
   give that station's own stream, as Browse lists it.
   You can also detect streams from YouTube, Twitch, and Football360 live links, and
@@ -98,7 +100,7 @@ Record, Song history, and Say what is playing. Changing the volume while muted u
   Menu, Sort changes a directory's order. Networks is sorted
   by language: Chinese (RTHK), English, Estonian (ERR), French (Radio France, Radio-Canada), Japanese
   (J1 Radio), Polish (with Polska from rstreams.ovh, the licensed Polish
-  stations on air), Romanian (Radio România), Russian (Radio Record) and Spanish (RNE). Radio Receivers is described below. Polska keeps its copy and downloads
+  stations on air), Romanian (Radio România), Russian (Radio Record), Spanish (RNE) and Swedish (Sveriges Radio). Radio Receivers is described below. Polska keeps its copy and downloads
   again only when the file has changed; offline, the kept copy still works.
 - Menu: everything else, below.
 
@@ -118,6 +120,22 @@ whatever bands its owner set up. Play one like any station, or add one by the ad
 While one plays, Menu, Tune receiver (also an action of the now-playing line) has Tune up,
 Tune down, the step, the mode, and a box for a frequency: kHz on shortwave, MHz on FM and
 above. Add frequency to Favorites saves a KiwiSDR or OpenWebRX receiver where it is tuned.
+
+- Filter width (KiwiSDR and OpenWebRX): how much of the band you hear. Narrow it to cut out a
+  station next to yours. Automatic is the mode's own width, and a new mode goes back to it.
+- Squelch (OpenWebRX): silence while the signal is weaker than the level you pick. A level
+  nearer zero needs a stronger signal.
+- Text decoder (OpenWebRX): turns Morse code, RTTY and PSK into text, at the end of the window.
+  The list has the decoders this receiver offers. Tone to decode is the pitch of the signal you
+  want, 1000 Hz at first. A weak signal gives wrong letters.
+- Force mono for everyone listening (FM-DX, where the receiver has it): less hiss on a weak
+  station. It changes the sound for all its listeners.
+
+Which mode to use: AM for broadcast stations on long wave, medium wave and shortwave, and for
+aircraft. Synchronous AM (KiwiSDR) is steadier when the signal fades. USB for amateur radio on
+14 MHz and up, and for ships. LSB for amateur radio below 10 MHz. CW for Morse code. Narrowband FM
+for two-way radio, mostly above 30 MHz. Wide FM for FM broadcast stations. If a voice sounds like a
+duck, change between USB and LSB.
 
 An FM-DX receiver is one radio shared by everyone listening to it, so tuning it changes what
 they all hear. BlindRadio never tunes one unless you ask. On KiwiSDR you tune only for
@@ -173,7 +191,16 @@ General: Play a station as I move to it; Announce song titles; Announce
 connection status; Announce actions; Close Browse and Search when a station
 plays; Play the last station at startup; Show every station of a list in one
 list (off: lists open as their folders, to walk into); Check for updates every
-day; Report plays to Radio Browser.
+day; Report plays to Radio Browser; Play a sound when a search is done.
+
+Sync favorites through a shared folder keeps Favorites the same on your Android devices and
+computers. Pick a folder that another app, such as Syncthing, already copies between them, and pick
+it on each device. BlindRadio syncs while its main screen is open: when it opens, shortly after you
+change your stations, and every minute. A favorite you add, edit or remove on one device goes
+the same way on the others, and the newest change wins. The order of favorites, empty folders, other
+lists and settings are not synced. Removing all favorites at once does not last: BlindRadio takes an empty
+Favorites for lost data and brings them back. The files are plain text, so anyone who can open the folder can
+read your station names and addresses, along with any password inside an address.
 
 Playback: FM sound between stations; Audio channels; Start buffer; Refill limit
 after dropouts; HLS segments behind live; Time-shift buffer on or off, its

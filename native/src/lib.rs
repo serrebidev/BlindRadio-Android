@@ -23,7 +23,7 @@ use blindradio_core::Engine;
 use blindradio_core::import;
 use blindradio_core::library::{Folder, Library, StationDest};
 use blindradio_core::output::{DeviceEvent, MixerCmd, Output, output_devices};
-use blindradio_core::receiver::{self, Kind, State};
+use blindradio_core::receiver::{self, Change, Kind, SQUELCH, State, TONES};
 use blindradio_core::record::WavSave;
 use blindradio_core::schedule::{Repeat, ScheduledRecording};
 use blindradio_core::segments::{Jump, Which};
@@ -31,7 +31,7 @@ use blindradio_core::settings::{ChannelMode, EqPreset, EqSettings, MAX_SPEED, MI
 use blindradio_core::sleep::SleepTimer;
 use blindradio_core::sources::{Endpoints, Node, SearchQuery, Sort, SortField, Sources};
 use blindradio_core::station::{Source, Station};
-use blindradio_core::store;
+use blindradio_core::{store, sync};
 use blindradio_core::tuner::{LiveFactory, Sink, Tuner, TunerEvent};
 use crossbeam_channel::{Receiver, Sender};
 use serde_json::{Value, json};
@@ -425,6 +425,30 @@ impl Core {
 		state.hz = hz;
 		state.mode = state.kind.modes().iter().find(|m| Some(m.id) == mode).or(state.mode);
 		Ok(state.describe())
+	}
+
+	/// `{"width": "2.4"}` in kHz (blank: automatic), `{"squelch": -80}` or null, `{"decoder": "rtty170"}`
+	/// or null, `{"tone": "1000"}` or `{"mono": true}`.
+	fn change_receiver(&mut self, arg: &Value) -> Result<(), String> {
+		let (st, state) = self.receiver()?;
+		let (name, value) = arg.as_object().and_then(|o| o.iter().next()).ok_or("change")?;
+		let text = value.as_str().map(str::trim).filter(|t| !t.is_empty());
+		let change = match name.as_str() {
+			"width" => Change::Width(match text {
+				Some(text) => Some(state.parse_width(text).ok_or("Enter a filter width from 0.05 kHz, or leave it blank for automatic")?),
+				None => None,
+			}),
+			"squelch" => Change::Squelch(value.as_i64().and_then(|v| i32::try_from(v).ok()).filter(|v| SQUELCH.contains(v))),
+			"decoder" => Change::Decoder(state.decoders.iter().find(|d| Some(d.id) == text).copied()),
+			"tone" => Change::Tone(
+				text.and_then(|t| t.parse().ok())
+					.filter(|t| TONES.contains(t))
+					.ok_or_else(|| format!("Enter a tone from {} - {} Hz", TONES.start(), TONES.end()))?,
+			),
+			"mono" => Change::Mono(value.as_bool().unwrap_or_default()),
+			_ => return Err("change".into()),
+		};
+		receiver::change(&st.url, change).then_some(()).ok_or_else(|| "Receiver not connected".into())
 	}
 
 	/// A title that only repeats what Tune receiver just said.
@@ -1146,7 +1170,7 @@ impl Core {
 				self.scan_task = Some(self.engine.ctx.rt.spawn(async move {
 					let result = match original {
 						Some(original) => Ok(blindradio_core::replacement::find(&sources, &original).await),
-						None => blindradio_core::page::detect(&client, &page).await.map_err(|e| e.to_string()),
+						None => blindradio_core::page::find(&sources, &client, &page).await.map_err(|e| e.to_string()),
 					};
 					let _ = tx.send(Done::Out(scan_event(seq, result)));
 				}));
@@ -1165,6 +1189,21 @@ impl Core {
 				receiver_json(&r)
 			}
 			"receiver_tune" => json!(self.tune_receiver(&arg)?),
+			"receiver_change" => {
+				self.change_receiver(&arg)?;
+				Value::Null
+			}
+			// `arg` is a private copy of the folder the favorites are shared through.
+			"sync" => {
+				let shared = Path::new(arg.as_str().ok_or("folder")?);
+				let merged = sync::merge(&self.data, shared, &self.library.favorites, &self.library.fav_folders).map_err(|e| e.to_string())?;
+				if merged.news() {
+					merged.apply(&mut self.library);
+					self.library.save(&self.data).map_err(|e| e.to_string())?;
+				}
+				merged.save(&self.data, shared).map_err(|e| e.to_string())?;
+				json!({ "news": merged.news(), "file": merged.file_name() })
+			}
 			"receiver_favorite" => {
 				let (st, r) = self.receiver()?;
 				let tuned = r.saved(&st, r.link().ok_or("An FM-DX receiver has no saved frequencies")?);
@@ -1551,6 +1590,11 @@ pub unsafe extern "system" fn Java_dev_serrebi_blindradio_Native_call(
 	}
 }
 
+/// In kHz, as it is typed.
+fn width_text(hz: u32) -> String {
+	(f64::from(hz) / 1000.0).to_string()
+}
+
 /// A web receiver for the Tune receiver screen.
 fn receiver_json(r: &State) -> Value {
 	json!({
@@ -1567,6 +1611,15 @@ fn receiver_json(r: &State) -> Value {
 		"mode": r.mode.map(|m| m.id),
 		"modes": r.kind.modes().iter().map(|m| json!({ "id": m.id, "name": m.label })).collect::<Vec<_>>(),
 		"steps": r.steps(),
+		"widths": r.widths().into_iter().map(width_text).collect::<Vec<_>>(),
+		"width": r.width.map(width_text),
+		"squelches": if r.kind == Kind::OpenWebRx { SQUELCH.step_by(5).collect() } else { Vec::new() },
+		"squelch": r.squelch,
+		"decoders": r.decoders.iter().map(|d| json!({ "id": d.id, "name": d.label })).collect::<Vec<_>>(),
+		"decoder": r.decoder.map(|d| d.id),
+		"tone": r.tone,
+		"decoded": r.text,
+		"mono": r.mono,
 	})
 }
 

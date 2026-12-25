@@ -1,10 +1,14 @@
 package dev.serrebi.blindradio
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.WindowInsets
+import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
@@ -87,6 +91,46 @@ class SettingsActivity : Activity() {
         saves += { o.put(k, values[at]) }
     }
 
+    private lateinit var syncButton: Button
+
+    /** Which folder the favorites are shared through. */
+    private fun syncLabel(): String {
+        val folder = if (s.isNull("sync_dir")) null else Uri.parse(s.getString("sync_dir")).lastPathSegment
+        return "${getString(R.string.sync_favorites)}: ${folder ?: getString(R.string.off)}"
+    }
+
+    private fun setSync(folder: String?) {
+        s.put("sync_dir", folder ?: JSONObject.NULL)
+        syncButton.text = syncLabel()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pickSync() = try {
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), SYNC_FOLDER)
+    } catch (_: ActivityNotFoundException) {
+        // Some TVs have no file picker.
+        Toast.makeText(this, R.string.no_folder_picker, Toast.LENGTH_LONG).show()
+    }
+
+    @Deprecated("No androidx here")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val folder = data?.data ?: return
+        if (requestCode != SYNC_FOLDER || resultCode != RESULT_OK || !::syncButton.isInitialized) return
+        try {
+            // Kept over restarts.
+            contentResolver.takePersistableUriPermission(folder, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            setSync(folder.toString())
+        } catch (e: SecurityException) {
+            Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private companion object {
+        const val SYNC_FOLDER = 1
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = getString(R.string.settings)
@@ -105,6 +149,13 @@ class SettingsActivity : Activity() {
         f.flag(R.string.flat_lists, "expand_dial_folders")
         f.flag(R.string.check_updates, "check_updates")
         f.flag(R.string.report_plays, "report_plays")
+        f.flag(R.string.search_sound, "search_sound")
+        syncButton = f.button(syncLabel()) {
+            if (s.isNull("sync_dir")) return@button pickSync()
+            choose(getString(R.string.sync_favorites), listOf(getString(R.string.sync_other), getString(R.string.sync_stop))) {
+                if (it == 0) pickSync() else setSync(null)
+            }
+        }
 
         f.heading(getString(R.string.playback))
         f.flag(R.string.fm_sound, "fm_sound")
