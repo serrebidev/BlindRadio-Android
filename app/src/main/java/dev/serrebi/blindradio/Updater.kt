@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.widget.Toast
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -69,6 +70,8 @@ object Updater {
                 Triple(tag, apk?.getString("browser_download_url"), sum?.getString("browser_download_url"))
             }
             main.post {
+                // Left meanwhile: a dialog there would crash.
+                if (a.isFinishing || a.isDestroyed) return@post
                 val (tag, apk, sum) = result.getOrElse { if (!quiet) say(a.getString(R.string.update_failed, it.message)); return@post }
                 if (!newer(tag, mine) || apk == null) {
                     if (!quiet) say(a.getString(R.string.update_none, mine))
@@ -105,25 +108,35 @@ object Updater {
             }
             main.post {
                 val f = result.getOrElse { say(a.getString(R.string.update_failed, it.message)); return@post }
-                val pi = a.packageManager.packageInstaller
-                val id = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
-                pi.openSession(id).use { s ->
-                    s.openWrite("blindradio.apk", 0, f.length()).use { out -> f.inputStream().use { it.copyTo(out) }; s.fsync(out) }
-                    val done = PendingIntent.getBroadcast(
-                        a, id, Intent(a, UpdateReceiver::class.java),
-                        PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    )
-                    s.commit(done.intentSender)
-                }
+                try { hand(a, f) } catch (e: Exception) { say(a.getString(R.string.update_failed, e.message)) }
             }
         }.start()
+    }
+
+    /** To Android's installer. */
+    private fun hand(a: Activity, f: File) {
+        val pi = a.packageManager.packageInstaller
+        val id = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+        pi.openSession(id).use { s ->
+            s.openWrite("blindradio.apk", 0, f.length()).use { out -> f.inputStream().use { it.copyTo(out) }; s.fsync(out) }
+            val done = PendingIntent.getBroadcast(
+                a, id, Intent(a, UpdateReceiver::class.java),
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            s.commit(done.intentSender)
+        }
     }
 }
 
 /** Android's installer asks the user to confirm: show its screen. */
 class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, 0) == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, 0)
+        if (status > PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
+            val why = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+            Toast.makeText(ctx, ctx.getString(R.string.update_failed, why), Toast.LENGTH_LONG).show()
+        }
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
             val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
             ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

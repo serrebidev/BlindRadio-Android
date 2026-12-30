@@ -303,9 +303,11 @@ impl Core {
 			"remove_at" => {
 				let (p, i) = (place()?, arg["index"].as_u64().ok_or("index")? as usize);
 				let v = self.stations_mut(&p).ok_or("cannot delete here")?;
-				if i < v.len() {
-					v.remove(i);
+				// A sync can have moved it while the question was open.
+				if v.get(i).is_none_or(|s| Some(s.id.as_str()) != arg["id"].as_str()) {
+					return Err("The list has changed. Try again.".into());
 				}
+				v.remove(i);
 				self.save_library();
 				Value::Null
 			}
@@ -444,6 +446,9 @@ impl Core {
 			}
 			"folder_delete" => {
 				let p = place()?;
+				if arg["name"].as_str() != Some(self.tree_under(&p)?.0.as_str()) {
+					return Err("The list has changed. Try again.".into());
+				}
 				let ok = match p.list.as_str() {
 					FAVORITES => self.library.remove_fav_folder(&p.path),
 					id => self.library.collection_mut(id).is_some_and(|c| c.remove_folder(&p.path)),

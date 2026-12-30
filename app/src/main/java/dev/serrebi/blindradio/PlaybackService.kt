@@ -6,7 +6,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -54,8 +57,8 @@ class PlaybackService : Service() {
         )
         session = MediaSession(this, "BlindRadio").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { if (Engine.playing == null) Engine.toggle() }
-                override fun onPause() { Engine.stop() }
+                override fun onPlay() { Engine.play() }
+                override fun onPause() { Engine.pause() }
                 override fun onStop() { Engine.stop() }
             })
             isActive = true
@@ -75,20 +78,30 @@ class PlaybackService : Service() {
             )
             .setOnAudioFocusChangeListener { change ->
                 when (change) {
-                    AudioManager.AUDIOFOCUS_LOSS -> { resume = false; Engine.stop() }
+                    // Gone for good: the next play asks for it again.
+                    AudioManager.AUDIOFOCUS_LOSS -> { resume = false; focused = false; Engine.stop() }
+                    // Paused, not stopped: a call must not end a recording.
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                        resume = Engine.playing != null
-                        Engine.stop()
+                        resume = Engine.playing != null && !Engine.paused
+                        Engine.pause()
                     }
-                    AudioManager.AUDIOFOCUS_GAIN -> if (resume) { resume = false; Engine.toggle() }
+                    AudioManager.AUDIOFOCUS_GAIN -> if (resume) { resume = false; Engine.play() }
                 }
             }
             .build()
         focus = request
+        registerReceiver(unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+    }
+
+    /** Headphones pulled out or gone: do not go on aloud through the speaker. */
+    private val unplugged = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) { resume = false; Engine.pause() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Engine.schedule()
         if (intent?.action == ACTION_STOP) {
+            resume = false
             // With nothing playing, what runs is a recording in the background.
             if (Engine.playing == null && Engine.recording) Engine.run("record") else Engine.stop()
         }
@@ -121,6 +134,8 @@ class PlaybackService : Service() {
     fun update() {
         val st = Engine.playing
         if (st != null && !focused) focus?.let { focused = audio.requestAudioFocus(it) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED }
+        // Only a recording is left: other apps may have the sound.
+        if (st == null && !resume && focused) focus?.let { audio.abandonAudioFocusRequest(it); focused = false }
         if (st == null && !resume && !Engine.busy) {
             // Woken by a schedule's alarm: give the engine's first checks time to start it.
             val age = android.os.SystemClock.uptimeMillis() - created
@@ -139,7 +154,7 @@ class PlaybackService : Service() {
                         PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP,
                 )
                 .setState(
-                    if (st != null) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                    if (st != null && !Engine.paused) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f,
                 )
                 .build(),
@@ -155,6 +170,7 @@ class PlaybackService : Service() {
 
     override fun onDestroy() {
         instance = null
+        unregisterReceiver(unplugged)
         focus?.let { audio.abandonAudioFocusRequest(it) }
         session.release()
         wake?.takeIf { it.isHeld }?.release()

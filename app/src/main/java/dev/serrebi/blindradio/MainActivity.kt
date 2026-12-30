@@ -235,8 +235,8 @@ class MainActivity : Activity() {
         if (!Engine.started) return super.onKeyDown(keyCode, event)
         when (keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> Engine.toggle()
-            KeyEvent.KEYCODE_MEDIA_PLAY -> if (Engine.playing == null) Engine.toggle()
-            KeyEvent.KEYCODE_MEDIA_PAUSE -> if (Engine.playing != null) Engine.toggle()
+            KeyEvent.KEYCODE_MEDIA_PLAY -> Engine.play()
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> Engine.pause()
             KeyEvent.KEYCODE_MEDIA_STOP -> Engine.stop()
             KeyEvent.KEYCODE_MEDIA_REWIND -> Engine.run("seek", -1)
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> Engine.run("seek", 1)
@@ -777,6 +777,8 @@ class MainActivity : Activity() {
                     s.rows.indexOfFirst { it is Row.More && it.id == id }.takeIf { it >= 0 }?.let { s to it }
                 }
                 if (more != null) {
+                    // The row stays, to try again.
+                    if (err.isNotEmpty()) return say(err)
                     val (s, i) = more
                     s.rows.removeAt(i)
                     s.rows.addAll(i, got)
@@ -828,7 +830,7 @@ class MainActivity : Activity() {
         Engine.run("focus", d)
     }
 
-    private fun activate(pos: Int) {
+    private fun activate(pos: Int) = attempt {
         cur.pos = pos
         when (val r = cur.rows.getOrNull(pos)) {
             is Row.Station -> {
@@ -874,6 +876,9 @@ class MainActivity : Activity() {
             getString(R.string.move_up) to { browseMove(pos, true) }, getString(R.string.move_down) to { browseMove(pos, false) })
         else -> emptyList()
     }
+
+    /** What the engine refuses is said: a row can be out of date after a sync. */
+    private fun attempt(work: () -> Unit) = try { work() } catch (e: EngineError) { say(e.message ?: "") }
 
     private fun copyText(text: String) {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
@@ -925,8 +930,10 @@ class MainActivity : Activity() {
             }
             out += getString(R.string.delete) to {
                 confirm(getString(R.string.delete_ask, s.optString("name"))) {
-                    Engine.call("remove_at", JSONObject().put("place", here).put("index", r.index))
-                    act(getString(R.string.deleted))
+                    attempt {
+                        Engine.call("remove_at", JSONObject().put("place", here).put("index", r.index).put("id", s.optString("id")))
+                        act(getString(R.string.deleted))
+                    }
                     reload()
                 }
             }
@@ -975,7 +982,8 @@ class MainActivity : Activity() {
             out += getString(R.string.move_down) to { folderMove(r, false) }
             out += getString(R.string.delete) to {
                 confirm(getString(R.string.delete_folder_ask, r.name, count(r.count))) {
-                    Engine.call("folder_delete", JSONObject().put("place", r.place)); act(getString(R.string.deleted)); reload()
+                    attempt { Engine.call("folder_delete", JSONObject().put("place", r.place).put("name", r.name)); act(getString(R.string.deleted)) }
+                    reload()
                 }
             }
         }
@@ -1677,7 +1685,7 @@ class MainActivity : Activity() {
                     paint(true)
                     paintRest()
                     // Another band can be in another unit.
-                    numberLabel.text = getString(R.string.frequency_in, r.getString("unit"))
+                    getString(R.string.frequency_in, r.getString("unit")).let { if (numberLabel.text.toString() != it) numberLabel.text = it }
                     if (!r.isNull("mono")) mono.isChecked = r.getBoolean("mono")
                 }
                 if (decoded.text.toString() != r.getString("decoded")) decoded.text = r.getString("decoded")
@@ -1967,7 +1975,11 @@ class MainActivity : Activity() {
         try {
             when (requestCode) {
                 EXPORT -> {
-                    contentResolver.openOutputStream(uri)?.use { it.write(exportText.toByteArray()) }
+                    // Android can end the app while the file picker is open, and the text with it.
+                    if (exportText.isEmpty()) return say(getString(R.string.not_saved))
+                    // "wt": over a longer file, plain "w" leaves its end.
+                    val file = contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(getString(R.string.not_saved))
+                    file.use { it.write(exportText.toByteArray()) }
                     act(getString(R.string.exported))
                 }
                 IMPORT_FOLDER -> {
@@ -2039,7 +2051,7 @@ class MainActivity : Activity() {
 
     override fun onContextItemSelected(item: MenuItem): Boolean {
         val pos = (item.menuInfo as? AdapterView.AdapterContextMenuInfo)?.position ?: return false
-        actions(pos).getOrNull(item.itemId)?.second?.invoke() ?: return false
+        attempt(actions(pos).getOrNull(item.itemId)?.second ?: return false)
         return true
     }
 
@@ -2055,7 +2067,7 @@ class MainActivity : Activity() {
         override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
             val i = actionIds.indexOf(action)
             if (i >= 0 && Engine.started) {
-                playerCommands().getOrNull(i)?.second?.invoke() ?: return false
+                attempt(playerCommands().getOrNull(i)?.second ?: return false)
                 return true
             }
             return super.performAccessibilityAction(action, arguments)
@@ -2092,7 +2104,7 @@ class MainActivity : Activity() {
         override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
             val i = actionIds.indexOf(action)
             if (i >= 0) {
-                actions(pos).getOrNull(i)?.second?.invoke() ?: return false
+                attempt(actions(pos).getOrNull(i)?.second ?: return false)
                 return true
             }
             val done = super.performAccessibilityAction(action, arguments)

@@ -646,6 +646,7 @@ impl Core {
 			saved_event(out, &t);
 		}
 		self.song = None;
+		self.stepping = false;
 		self.history.station_changed(&st.id);
 		self.remembered = Some(st.clone());
 		self.apply_station_volume(st);
@@ -700,6 +701,11 @@ impl Core {
 		}
 	}
 
+	/// Held in the time-shift buffer.
+	fn paused(&self) -> bool {
+		self.tuner.playing().is_some() && self.tuner.shift().is_some_and(|(_, status)| status.paused.load(Ordering::Relaxed))
+	}
+
 	fn say_status(&self, out: &mut Vec<Value>, text: &str) {
 		if self.settings.announce_status {
 			say(out, text.into());
@@ -745,8 +751,8 @@ impl Core {
 		}
 		self.played_at = Some(next as usize);
 		let st = self.played[next as usize].clone();
-		self.stepping = true;
 		self.play(&st, out);
+		self.stepping = true;
 	}
 
 	fn record(&mut self, out: &mut Vec<Value>) {
@@ -1081,10 +1087,22 @@ impl Core {
 		}
 		let rate = self.output.borrow_mut().rate_changed();
 		if let Some(rate) = rate {
-			let playing = self.remembered_playing();
+			let (playing, paused) = (self.remembered_playing(), self.paused());
+			// The restart would end it without a word.
+			if !self.tuner.recording_is_background()
+				&& let Some(t) = self.finish_recording()
+			{
+				saved_event(&mut out, &t);
+			}
 			self.tuner.set_rate(rate);
 			if let Some(st) = playing {
-				self.tuner.play(&st, Instant::now());
+				// Paused stays silent on the new output: Play starts it.
+				if paused {
+					self.remembered = Some(st);
+					self.playing_since = None;
+				} else {
+					self.tuner.play(&st, Instant::now());
+				}
 			}
 		}
 		json!({
@@ -1094,6 +1112,7 @@ impl Core {
 			// Keeps the playback service (and its wake lock) up for a recording with nothing playing.
 			"busy": self.tuner.is_recording() || self.sched_active.is_some() || self.sleep_acts.is_some(),
 			"recording": self.tuner.is_recording(),
+			"paused": self.paused(),
 		})
 	}
 
@@ -1125,6 +1144,7 @@ impl Core {
 					if self.tuner.playing().is_none_or(|p| p.id != st.id) {
 						self.song = None;
 					}
+					self.stepping = false;
 					self.history.station_changed(&st.id);
 					self.remembered = Some(st.clone());
 					self.apply_station_volume(&st);
@@ -1585,7 +1605,7 @@ impl Core {
 				let mut s: Settings = serde_json::from_value(arg).map_err(|e| e.to_string())?;
 				s.buffers = s.buffers.clamped();
 				s.timeshift.seek_step_seconds = s.timeshift.seek_step_seconds.clamp(5, 60);
-				self.settings = s;
+				self.settings = keep_own(s, &self.settings);
 				self.save_settings();
 				self.apply_settings();
 				Value::Null
@@ -1655,7 +1675,8 @@ impl Core {
 			}
 			"schedule_set" => {
 				let e: ScheduledRecording = serde_json::from_value(arg).map_err(|e| e.to_string())?;
-				*self.settings.schedules.iter_mut().find(|old| old.id == e.id).ok_or("no such schedule")? = e;
+				let old = self.settings.schedules.iter_mut().find(|old| old.id == e.id).ok_or("no such schedule")?;
+				*old = e;
 				self.save_settings();
 				Value::Null
 			}
@@ -1707,6 +1728,26 @@ fn warn(out: &mut Vec<Value>, text: &str) {
 fn saved_event(out: &mut Vec<Value>, text: &str) {
 	let path = text.split_once(": ").map(|(_, p)| p.to_string());
 	out.push(json!({ "k": "saved", "text": text, "paths": path.into_iter().collect::<Vec<_>>() }));
+}
+
+/// `new` from a settings screen that may have been open for hours, with what has commands of its
+/// own as it is now: a schedule done or a volume set since then stays.
+fn keep_own(new: Settings, now: &Settings) -> Settings {
+	let now = now.clone();
+	Settings {
+		volume: now.volume,
+		muted: now.muted,
+		speed: now.speed,
+		eq: now.eq,
+		last_station: now.last_station,
+		main_list: now.main_list,
+		starter_etag: now.starter_etag,
+		station_overrides: now.station_overrides,
+		schedules: now.schedules,
+		browse_order: now.browse_order,
+		recent_searches: now.recent_searches,
+		..new
+	}
 }
 
 /// `{"sort": index in SortField::ALL, "reverse": true}`. Names go from A to Z and numbers and
@@ -1970,6 +2011,14 @@ mod tests {
 		assert_eq!(nodes[0], folder("a"));
 		order_folders(&mut nodes, Some(&vec!["c".into(), "gone".into(), "a".into()]));
 		assert_eq!(nodes, [folder("c"), more(), folder("a"), folder("b")]);
+	}
+
+	#[test]
+	fn an_old_settings_screen_keeps_newer_schedules() {
+		let now = Settings { schedules: vec![ScheduledRecording::default()], volume: 0.5, ..Settings::default() };
+		let kept = keep_own(Settings { fm_sound: false, ..Settings::default() }, &now);
+		assert!(!kept.fm_sound);
+		assert_eq!((kept.schedules.len(), kept.volume), (1, 0.5));
 	}
 
 	#[test]

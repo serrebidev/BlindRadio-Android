@@ -54,6 +54,9 @@ object Engine {
         private set
     var recording = false
         private set
+    /** Held in the time-shift buffer; [playing] is still set. */
+    var paused = false
+        private set
 
     /** The settings as last saved, for the screen's own choices (announce actions, dial). */
     var settings = JSONObject()
@@ -118,13 +121,15 @@ object Engine {
         val now = r.optJSONObject("playing")
         val newLine = r.getString("line")
         val newBusy = r.optBoolean("busy")
-        val changed = now?.optString("id") != playing?.optString("id") ||
+        val newPaused = r.optBoolean("paused")
+        val changed = newPaused != paused || now?.optString("id") != playing?.optString("id") ||
             now?.optString("url") != playing?.optString("url") || newLine != line || newBusy != busy
         val wasUp = playing != null || busy
         playing = now
         line = newLine
         busy = newBusy
         recording = r.optBoolean("recording")
+        paused = newPaused
         if (ctx != null && (now != null || newBusy) && !wasUp) {
             try {
                 ctx.startForegroundService(Intent(ctx, PlaybackService::class.java))
@@ -141,10 +146,16 @@ object Engine {
             lastAlarmSync = t
             Alarms.sync(ctx)
         }
-        if (visible || now != null || newBusy) schedule()
+        // The service up with nothing on: an alarm has just woken us, and its schedule starts in a poll.
+        if (visible || now != null || newBusy || PlaybackService.instance != null) schedule()
     }
 
     fun toggle() = run("toggle")
+
+    /** For Play and Pause as buttons of their own: a headset, a remote. */
+    fun play() { if (playing == null || paused) toggle() }
+
+    fun pause() { if (playing != null && !paused) toggle() }
 
     fun stop() = run("stop")
 }

@@ -22,6 +22,11 @@ Playing and recording:
 - Scheduled recordings can be edited, and each row says its next start. Deleting one while it records ends the recording.
 - After its first recording, a daily or weekly schedule no longer wakes the phone again and again until the next one.
 - The sleep timer can close BlindRadio: Settings, Playback, When the sleep timer ends. You hear a warning 15 seconds before. While something records, BlindRadio stays open.
+- With the time-shift buffer on, a phone call or another short sound no longer ends a recording. The station pauses and goes on where you left it.
+- Play on a headset or remote resumes a paused station. Before, it stopped it.
+- The station pauses when headphones are unplugged or disconnected, so it does not go on through the speaker.
+- Scheduled recordings and alarms start on time when the phone has been still for a long time. Some could start several minutes late.
+- When the sound moves to a device that needs a restart, such as some Bluetooth headphones, a recording of the station you hear is saved and you hear about it. A paused station stays silent.
 - You hear it when a recording cannot be written, when the recorded station is lost, and when song recognition fails, for example because AudD refuses your token.
 - Save the next song is new in Menu, Recording.
 - Song recognition finds every song. With the choice to skip stations that send titles, it stopped after the first one. This uses more of your AudD allowance.
@@ -38,6 +43,10 @@ Stations and lists:
 - Folders in Browse can be moved up and down.
 - Search and Browse have 19 sorts, up from 9, and Reverse order.
 - Settings can turn off single networks, and turn all directories or networks on or off at once.
+- Load more in Browse stays when it fails, and you hear why. Before, the row went away.
+- Exporting over a longer playlist file no longer leaves the end of the old one in it.
+- Leaving the app during its daily update check no longer crashes it. When an update cannot be installed, you hear why.
+- Settings left open no longer undo schedules or volumes that changed meanwhile.
 - Your stations and settings are safer when their files cannot be read or are in use at start.
 
 ## 0.3.40
