@@ -6,7 +6,7 @@
 - Ask to tune writes a request into the message box, such as "Could someone tune to 98.5 MHz, please?". It is sent only when you press Send. This also works on receivers that do not let you tune: Tune receiver opens the chat there.
 - New chat messages are spoken while the receiver plays and the app is on screen. Announce receiver chat messages in Settings turns that off.
 - Your name on radio receivers in Settings is the name you write under. KiwiSDR receivers, which have no chat, show it in their list of listeners.
-- Fixed: many KiwiSDR receivers said "Unreachable".
+- KiwiSDR: about half of the receivers go through kiwisdr.com, which refuses you for some minutes if you connect often, such as when you move through a list. BlindRadio now connects less for each of them, and tells you when it is refused. It said only Unreachable.
 
 ## 0.3.43
 
