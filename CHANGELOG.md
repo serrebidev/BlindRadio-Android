@@ -14,6 +14,7 @@ Radio receivers:
 - Low and high cut move one side of the filter and keep the other. FM-DX receivers have antenna and tuner filters, where the owner lets listeners change them.
 - Tune receiver is shorter: the filters, squelch, decoder and mono are behind More controls. The details also say the band, the station code, how far away the transmitter is, and stereo or mono.
 - When you go from one KiwiSDR or UberSDR to another, the frequency stays the same.
+- A receiver saved on a frequency opens on it, also when you left it right after tuning.
 - Station details have a receiver's antenna, equipment and what its owner says about it.
 
 Playing and recording:
