@@ -28,6 +28,7 @@ Engine = `blindradio-core` from `serrebi/blindradio` main, git dep. No engine co
 - Output paused while nothing plays (`Output::set_paused`): AAudio running = phone never sleeps.
 - Time-shift default 5 min on Android (first run only): ~11 MB/min RAM, TV has 2 GB.
 - New player command = `playerCommands()` (now-line actions) and Menu. New row command = `stationActions`/`libActions`. Max 20 actions per node (act_0..19).
+- Receiver chat: core `receiver::chat`. Ops `chat`, `chat_write`, `chat_wish`; `chat` event goes to `waiting["chat"]` while a receiver window is open, else `say`. Test read only: never post on somebody's receiver.
 - Recording detaches to its own stream when the station changes (core tuner). `stop()` must not end it: check `recording_is_background()`. `Engine.recording`, never the text of `Engine.line`.
 - `warn` event = toast when app off screen. `close` event = sleep timer closes the app.
 - Tune receiver: every control = `control {}` whose label is null while the receiver lacks it. Nothing captured from the first state: bands change modes, steps, unit. Seek runs in `seek_tick` (poll).

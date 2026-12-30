@@ -146,6 +146,7 @@ Each shows only where the receiver has it.
 - Frequency directory: what is on shortwave, medium wave and long wave, from the EiBi schedules. Type a
   station, a language, a country or a frequency, or leave it blank for everything. Pick a
   result to tune there in the right mode. Only what is on now is on at first.
+- Receiver chat (where the owner has one): see below.
 - Add frequency to Favorites: saves the receiver where it is tuned. FM-DX receivers and SpyServers do not have it.
 
 More controls opens the rest:
@@ -174,6 +175,26 @@ An FM-DX receiver or a SpyServer is one radio shared by everyone listening to it
 they all hear. Tune receiver says how many others are listening, where the receiver tells, and where it went
 when somebody else tunes it. BlindRadio never tunes one unless you ask. On KiwiSDR and UberSDR you tune only for
 yourself. Receivers have few places, and some owners limit how long you can listen.
+
+### Receiver chat
+
+Some FM-DX, OpenWebRX and UberSDR receivers have a chat. Tune receiver, Receiver chat opens it. The
+button is there only where the owner has turned the chat on. KiwiSDR and SpyServer have none.
+
+Type your name once, then a message, and press Send. You hear Message sent once the receiver has it. If it
+refuses the message, you hear why, and the text is back in the box. UberSDR takes a name of up to 15 letters and
+digits, so yours can be shortened there. The messages are below, newest first.
+
+Ask to tune: type a frequency, and BlindRadio writes a polite request into the message box. Change it as
+you like, then press Send. UberSDR does not have this button, because everyone tunes alone there. On a receiver that
+does not let you tune, Tune receiver opens the chat at once, so you can ask someone who may tune it.
+
+Everyone on the receiver can read your messages and your name, and the owner may keep them. BlindRadio sends
+nothing by itself.
+
+New messages are spoken while the receiver plays and the app is on screen. Announce receiver chat messages in
+Settings turns that off. Your name on radio receivers is there too. KiwiSDR receivers show that name in
+their list of listeners, from the next time you play one.
 
 ## Folders of playlists
 

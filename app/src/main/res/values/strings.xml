@@ -224,6 +224,8 @@
     <string name="announce_titles">Announce song titles</string>
     <string name="announce_status">Announce connection status</string>
     <string name="announce_actions">Announce actions</string>
+    <string name="announce_chat">Announce receiver chat messages</string>
+    <string name="receiver_name">Your name on radio receivers, others see it</string>
     <string name="close_lists">Close Browse and Search when a station plays</string>
     <string name="play_last">Play the last station at startup</string>
     <string name="flat_lists">Show every station of a list in one list (off: walk into its folders)</string>
@@ -347,6 +349,14 @@
     <string name="station_line">Station %s</string>
     <string name="code_line">Station code %s</string>
     <string name="distance_line">Transmitter distance %s km</string>
+    <string name="receiver_chat">Receiver chat…</string>
+    <string name="chat_title">Receiver chat</string>
+    <string name="chat_name">Your name</string>
+    <string name="chat_message">Message, everyone on this receiver can read it</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_ask">Ask to tune…</string>
+    <string name="chat_ask_text">Could someone tune to %s, please?</string>
+    <string name="chat_messages">Messages, newest first</string>
     <string name="frequency_directory">Frequency directory…</string>
     <string name="directory_text">Station, language, country or frequency, blank for all</string>
     <string name="directory_now">Only what is on now</string>

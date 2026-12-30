@@ -24,7 +24,7 @@ use blindradio_core::history::{self, SessionHistory};
 use blindradio_core::import;
 use blindradio_core::library::{Folder, Library, StationDest};
 use blindradio_core::output::{DeviceEvent, MixerCmd, Output, output_devices};
-use blindradio_core::receiver::{self, Change, Kind, SQUELCH, Seek, Sought, State, TONES};
+use blindradio_core::receiver::{self, chat, Change, Kind, SQUELCH, Seek, Sought, State, TONES};
 use blindradio_core::record::WavSave;
 use blindradio_core::schedule::{Repeat, ScheduledRecording};
 use blindradio_core::segments::{Jump, Which};
@@ -174,6 +174,8 @@ pub struct Core {
 	/// The web receiver last tuned from here: station address, Hz, when.
 	tuned: Option<(String, u64, Instant)>,
 	seeking: Option<Seeking>,
+	/// The last message of a receiver's chat that was said.
+	chat_seen: u64,
 	/// What the mixer was last told, so a dial move sends nothing new.
 	heard_eq: EqSettings,
 	heard_channels: ChannelMode,
@@ -242,6 +244,7 @@ impl Core {
 			settings.timeshift.minutes = ANDROID_SHIFT_MINUTES;
 		}
 		let library = Library::load(data);
+		chat::set_name(&settings.receiver_name);
 		settings.buffers.apply();
 		let output = Output::start(None)?;
 		output.send(MixerCmd::Volume(settings.volume));
@@ -292,6 +295,7 @@ impl Core {
 			starter_due: Instant::now() + STARTER_FIRST,
 			tuned: None,
 			seeking: None,
+			chat_seen: 0,
 			last_device_poll: Instant::now(),
 			output_on: true,
 			engine,
@@ -339,6 +343,7 @@ impl Core {
 
 	/// Saved, and handed to the tuner (time-shift, recording, recognition, scrobbling).
 	fn save_settings(&mut self) {
+		chat::set_name(&self.settings.receiver_name);
 		let _ = self.settings.save(&self.data);
 		self.tuner
 			.set_settings(Arc::new(parking_lot::Mutex::new(self.settings.clone())));
@@ -704,6 +709,23 @@ impl Core {
 	/// Held in the time-shift buffer.
 	fn paused(&self) -> bool {
 		self.tuner.playing().is_some() && self.tuner.shift().is_some_and(|(_, status)| status.paused.load(Ordering::Relaxed))
+	}
+
+	/// What is new in the chat of the receiver playing. The listener's own message coming back
+	/// means everybody has it.
+	fn chat_tick(&mut self, out: &mut Vec<Value>) {
+		let new = self.tuner.playing().map(|p| chat::news(&p.url, &mut self.chat_seen)).unwrap_or_default();
+		for line in new {
+			let refused = line.name.is_empty();
+			let (text, wanted) = if line.own {
+				("Message sent".into(), self.settings.announce_actions)
+			} else {
+				(line.label(), refused || self.settings.announce_chat)
+			};
+			if wanted {
+				out.push(json!({ "k": "chat", "text": text, "refused": refused }));
+			}
+		}
 	}
 
 	fn say_status(&self, out: &mut Vec<Value>, text: &str) {
@@ -1073,6 +1095,7 @@ impl Core {
 			}
 		}
 		self.seek_tick(&mut out);
+		self.chat_tick(&mut out);
 		if now.duration_since(self.last_sched_poll) >= Duration::from_secs(1) {
 			self.last_sched_poll = now;
 			self.check_schedules(&mut out);
@@ -1393,6 +1416,28 @@ impl Core {
 				let (_, r) = self.receiver()?;
 				receiver_json(&r)
 			}
+			"chat" => {
+				let (_, r) = self.receiver()?;
+				let lines = r.chat.iter().flat_map(|c| &c.lines);
+				json!({
+					"lines": lines.map(|l| json!({ "seq": l.seq, "text": l.label() })).collect::<Vec<_>>(),
+					"name": self.settings.receiver_name,
+					"can_ask": r.can_ask(),
+					"unit": r.unit(),
+				})
+			}
+			"chat_write" => {
+				let (st, _) = self.receiver()?;
+				let name = arg["name"].as_str().unwrap_or_default().trim();
+				if name != self.settings.receiver_name {
+					self.settings.receiver_name = name.into();
+					self.save_settings();
+				}
+				chat::write(&st.url, name, arg["text"].as_str().unwrap_or_default()).map_err(|e| e.to_string())?;
+				Value::Null
+			}
+			// A frequency to ask somebody else for.
+			"chat_wish" => json!(self.receiver()?.1.wish(arg.as_str().unwrap_or_default()).ok_or("Enter a frequency")?),
 			"receiver_seek" => json!(self.seek_receiver(arg.as_bool())?),
 			// What is scheduled on the frequencies the playing receiver covers.
 			"frequencies" => {
@@ -1936,6 +1981,7 @@ fn receiver_json(r: &State) -> Value {
 		"station": r.station,
 		"signal": r.signal_label(),
 		"tunable": r.tunable,
+		"chat": r.chat.is_some(),
 		"refused": r.refused,
 		"shared": r.kind.is_shared(),
 		"code": r.pi,

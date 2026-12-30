@@ -68,7 +68,7 @@ class SettingsActivity : Activity() {
 
     private fun onEvent(e: JSONObject) {
         when (e.getString("k")) {
-            "say", "warn" -> say(e.getString("text"))
+            "say", "warn", "chat" -> say(e.getString("text"))
             // The sleep timer.
             "close" -> finishAffinity()
             "librefm" -> {
@@ -139,6 +139,9 @@ class SettingsActivity : Activity() {
         f.flag(R.string.announce_titles, "announce_titles")
         f.flag(R.string.announce_status, "announce_status")
         f.flag(R.string.announce_actions, "announce_actions")
+        f.flag(R.string.announce_chat, "announce_chat")
+        val receiverName = f.text(getString(R.string.receiver_name), s.optString("receiver_name"))
+        saves += { s.put("receiver_name", receiverName.text.toString().trim()) }
         f.flag(R.string.close_lists, "close_lists_when_playing")
         f.flag(R.string.play_last, "play_last_at_startup")
         f.flag(R.string.flat_lists, "expand_dial_folders")

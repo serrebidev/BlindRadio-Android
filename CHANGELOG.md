@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.45
+
+- New: Receiver chat in Tune receiver. Where a receiver has a chat, you can read what its listeners write and answer them. FM-DX, OpenWebRX and UberSDR receivers can have one. The button is there only where the owner has turned it on.
+- Ask to tune writes a request into the message box, such as "Could someone tune to 98.5 MHz, please?". It is sent only when you press Send. This also works on receivers that do not let you tune: Tune receiver opens the chat there.
+- New chat messages are spoken while the receiver plays and the app is on screen. Announce receiver chat messages in Settings turns that off.
+- Your name on radio receivers in Settings is the name you write under. KiwiSDR receivers, which have no chat, show it in their list of listeners.
+- Fixed: many KiwiSDR receivers said "Unreachable".
+
 ## 0.3.43
 
 This release brings the Android app to the same features and version as BlindRadio for desktop.

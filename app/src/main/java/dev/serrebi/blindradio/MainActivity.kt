@@ -705,6 +705,7 @@ class MainActivity : Activity() {
             "say", "title", "warn" -> say(e.getString("text"))
             // The sleep timer.
             "close" -> finishAndRemoveTask()
+            "chat" -> waiting["chat"]?.invoke(e) ?: say(e.getString("text"))
             "name", "seek", "frequencies" -> waiting[e.getString("k")]?.invoke(e)
             "browse_export" -> if (Engine.visible) exportAs(e.getString("text"), e.getString("name"))
             "changed" -> { say(e.getString("text")); reload() }
@@ -1473,7 +1474,11 @@ class MainActivity : Activity() {
     /** The frequency, mode and filters of the web receiver that is playing. */
     private fun tuneReceiver() {
         val start = try { Engine.call("receiver") as JSONObject } catch (e: EngineError) { return say(e.message ?: "") }
-        if (!start.optBoolean("tunable")) return say("${getString(R.string.receiver_locked)}. ${start.getString("summary")}")
+        if (!start.optBoolean("tunable")) {
+            val why = "${getString(R.string.receiver_locked)}. ${start.getString("summary")}"
+            // Its listeners can still ask somebody who may tune it.
+            return if (start.optBoolean("chat")) receiverChat(why) else say(why)
+        }
         val f = Form(this)
         fun others(r: JSONObject) = if (r.isNull("others")) null else getString(R.string.other_listeners, r.getInt("others"))
         if (start.optBoolean("shared")) f.para(listOfNotNull(getString(R.string.receiver_shared), others(start)).joinToString(" "))
@@ -1577,6 +1582,8 @@ class MainActivity : Activity() {
             }
         }
         control({ if (it.optBoolean("directory")) getString(R.string.frequency_directory) else null }) { frequencyDirectory(said) { tune(it) } }
+        control({ if (it.optBoolean("chat")) getString(R.string.receiver_chat) else null }) { receiverChat() }
+        waiting["chat"] = { e -> said.speak(e.getString("text")) }
         if (start.optBoolean("savable")) f.button(getString(R.string.favorite_frequency)) {
             said.speak(try {
                 getString(if (Engine.call("receiver_favorite") == true) R.string.added_favorite else R.string.already_there_plain)
@@ -1675,6 +1682,7 @@ class MainActivity : Activity() {
             .setOnDismissListener {
                 waiting -= "seek"
                 waiting -= "frequencies"
+                waiting -= "chat"
                 Engine.call("receiver_seek")
             }.show()
         var refused = false
@@ -1713,6 +1721,63 @@ class MainActivity : Activity() {
                     line("range", R.string.receiver_range),
                 ).joinToString("\n")
             } catch (e: EngineError) { e.message }
+            f.scroll.postDelayed(::refresh, 1000)
+        }
+        refresh()
+    }
+
+    /** What listeners of the receiver playing write to each other. Only Send sends. [note] is said first. */
+    private fun receiverChat(note: String = "") {
+        val start = try { Engine.call("chat") as JSONObject } catch (e: EngineError) { return say(e.message ?: "") }
+        val f = Form(this)
+        val said = f.said("")
+        val name = f.text(getString(R.string.chat_name), start.getString("name"))
+        val text = f.text(getString(R.string.chat_message), "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        var sent = ""
+        f.button(getString(R.string.chat_send)) {
+            try {
+                Engine.call("chat_write", JSONObject().put("name", name.text.toString()).put("text", text.text.toString()))
+                sent = text.text.toString()
+                text.setText("")
+                Engine.schedule()
+            } catch (e: EngineError) { said.speak(e.message ?: "") }
+        }
+        if (start.optBoolean("can_ask")) f.button(getString(R.string.chat_ask)) {
+            askText(getString(R.string.chat_ask), getString(R.string.frequency_in, start.getString("unit")), type = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL) {
+                text.setText(getString(R.string.chat_ask_text, Engine.call("chat_wish", it) as String))
+                text.requestFocus()
+            }
+        }
+        f.heading(getString(R.string.chat_messages))
+        // Newest first. A line stays the same view, so TalkBack keeps its place.
+        val top = f.box.childCount
+        val views = HashMap<Long, TextView>()
+        val before = waiting["chat"]
+        waiting["chat"] = { e ->
+            said.speak(e.getString("text"))
+            // Back in the box, to send again.
+            if (e.optBoolean("refused") && text.text.isEmpty()) text.setText(sent)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.chat_title).setView(f.scroll).setPositiveButton(R.string.close, null)
+            .setOnDismissListener { if (before == null) waiting -= "chat" else waiting["chat"] = before }.show()
+        if (note.isNotEmpty()) said.postDelayed({ said.speak(note) }, 500)
+        fun refresh() {
+            if (!dialog.isShowing || isDestroyed) return
+            try {
+                val lines = (Engine.call("chat") as JSONObject).getJSONArray("lines").objects()
+                val seqs = lines.map { it.getLong("seq") }.toSet()
+                for (gone in views.keys - seqs) f.box.removeView(views.remove(gone))
+                for (l in lines) views.getOrPut(l.getLong("seq")) {
+                    TextView(this).apply {
+                        this.text = l.getString("text")
+                        isFocusable = true
+                        minHeight = dp(48)
+                        f.box.addView(this, top)
+                    }
+                }
+            } catch (_: EngineError) {
+                // Connecting again: what is shown stays.
+            }
             f.scroll.postDelayed(::refresh, 1000)
         }
         refresh()
