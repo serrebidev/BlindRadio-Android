@@ -2,7 +2,9 @@ package dev.serrebi.blindradio
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
@@ -13,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -20,13 +23,26 @@ import org.json.JSONObject
 
 fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+/** What the engine refuses is said: a row can be out of date after a sync. */
+fun Activity.attempt(work: () -> Unit) = try { work() } catch (e: EngineError) {
+    Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
+}
+
+/** Opens Android's file or folder picker, which some TVs do not have. */
+@Suppress("DEPRECATION")
+fun Activity.pickFile(intent: Intent, code: Int) = try {
+    startActivityForResult(intent, code)
+} catch (_: ActivityNotFoundException) {
+    Toast.makeText(this, R.string.no_folder_picker, Toast.LENGTH_LONG).show()
+}
+
 /** A labelled list of choices; [checked] marks the current one. */
 fun Activity.choose(title: String, items: List<String>, checked: Int = -1, pick: (Int) -> Unit) {
     val b = AlertDialog.Builder(this).setTitle(title)
     if (checked >= 0) {
-        b.setSingleChoiceItems(items.toTypedArray(), checked) { d, i -> d.dismiss(); pick(i) }
+        b.setSingleChoiceItems(items.toTypedArray(), checked) { d, i -> d.dismiss(); attempt { pick(i) } }
     } else {
-        b.setItems(items.toTypedArray()) { _, i -> pick(i) }
+        b.setItems(items.toTypedArray()) { _, i -> attempt { pick(i) } }
     }
     b.setNegativeButton(R.string.cancel, null).show()
 }
@@ -44,7 +60,7 @@ fun Activity.askText(title: String, label: String, start: String = "", type: Int
     AlertDialog.Builder(this)
         .setTitle(title)
         .setView(form.scroll)
-        .setPositiveButton(android.R.string.ok) { _, _ -> done(field.text.toString().trim()) }
+        .setPositiveButton(android.R.string.ok) { _, _ -> attempt { done(field.text.toString().trim()) } }
         .setNegativeButton(R.string.cancel, null)
         .show()
     field.requestFocus()
@@ -76,7 +92,7 @@ fun Activity.showText(title: String, text: String) {
 
 fun Activity.confirm(text: String, yes: () -> Unit) {
     AlertDialog.Builder(this).setMessage(text)
-        .setPositiveButton(android.R.string.ok) { _, _ -> yes() }
+        .setPositiveButton(android.R.string.ok) { _, _ -> attempt(yes) }
         .setNegativeButton(R.string.cancel, null).show()
 }
 

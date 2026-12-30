@@ -3,6 +3,7 @@ package dev.serrebi.blindradio
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -90,7 +91,11 @@ object Updater {
     private fun install(a: Activity, apkUrl: String, sumUrl: String?, say: (String) -> Unit) {
         if (!a.packageManager.canRequestPackageInstalls()) {
             say(a.getString(R.string.update_allow))
-            a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
+            try {
+                a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
+            } catch (_: ActivityNotFoundException) {
+                // Some TVs have no such screen: what to allow has been said.
+            }
             return
         }
         say(a.getString(R.string.update_downloading))

@@ -870,7 +870,7 @@ impl Core {
 				continue;
 			}
 			if self.tuner.is_recording() {
-				say(out, "Scheduled recording skipped: already recording".into());
+				warn(out, "Scheduled recording skipped: already recording");
 				continue;
 			}
 			match self.tuner.start_background_recording(&entry.station) {
@@ -878,7 +878,7 @@ impl Core {
 					say(out, format!("Scheduled recording started: {}", entry.station.name));
 					self.sched_active = Some((entry.id.clone(), occ));
 				}
-				Err(e) => say(out, e.to_string()),
+				Err(e) => warn(out, &format!("Scheduled recording failed: {e}")),
 			}
 			break;
 		}
@@ -999,8 +999,8 @@ impl Core {
 					say(&mut out, "Connection lost. Reconnecting.".into())
 				}
 				TunerEvent::Reconnected { station_id } if here(&station_id) => say(&mut out, "Reconnected".into()),
-				TunerEvent::RecordingFailed { .. } => say(&mut out, "The recorded station's stream was lost. The recording ended and was saved.".into()),
-				TunerEvent::RecordingError(error) => say(&mut out, format!("Recording problem: {error}")),
+				TunerEvent::RecordingFailed { .. } => warn(&mut out, "The recorded station's stream was lost. The recording ended and was saved."),
+				TunerEvent::RecordingError(error) => warn(&mut out, &format!("Recording problem: {error}")),
 				TunerEvent::RecognitionError(error) => say(&mut out, format!("Song recognition failed: {error}")),
 				_ => {}
 			}

@@ -82,7 +82,7 @@ class PlaybackService : Service() {
                     AudioManager.AUDIOFOCUS_LOSS -> { resume = false; focused = false; Engine.stop() }
                     // Paused, not stopped: a call must not end a recording.
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                        resume = Engine.playing != null && !Engine.paused
+                        resume = Engine.sounding
                         Engine.pause()
                     }
                     AudioManager.AUDIOFOCUS_GAIN -> if (resume) { resume = false; Engine.play() }
@@ -154,7 +154,7 @@ class PlaybackService : Service() {
                         PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP,
                 )
                 .setState(
-                    if (st != null && !Engine.paused) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                    if (Engine.sounding) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f,
                 )
                 .build(),
@@ -170,6 +170,8 @@ class PlaybackService : Service() {
 
     override fun onDestroy() {
         instance = null
+        // Polling can stop with us, less than a minute after an alarm: arm the next one now.
+        Alarms.sync(this)
         unregisterReceiver(unplugged)
         focus?.let { audio.abandonAudioFocusRequest(it) }
         session.release()

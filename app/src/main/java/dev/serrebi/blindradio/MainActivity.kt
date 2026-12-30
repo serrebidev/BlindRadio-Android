@@ -6,6 +6,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -200,7 +201,12 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // Back from Settings: the dial and folder choices may have changed.
-        if (resumedOnce && Engine.started && stack.size == 1) loadMain(keep = true)
+        if (resumedOnce && Engine.started) {
+            // A recordings folder left blank there means the usual one again.
+            Engine.call("android", JSONObject().put("record_dir", recordDir()))
+            Engine.reloadSettings()
+            if (stack.size == 1) loadMain(keep = true)
+        }
         resumedOnce = true
     }
 
@@ -433,7 +439,8 @@ class MainActivity : Activity() {
         root.pos = if (keep && old.kind == root.kind) old.pos.coerceAtMost(maxOf(root.rows.size - 1, 0))
         else root.rows.indexOfFirst { it is Row.Station && it.s.optString("id") == current }.coerceAtLeast(0)
         stack[0] = root
-        if (root.rows.isEmpty() && m.optJSONArray("stations")?.length() == 0) say(getString(R.string.starter_loading))
+        // Only before the first list has arrived: one of your own can be empty.
+        if (root.rows.isEmpty() && Engine.settings.isNull("main_list") && m.optJSONArray("stations")?.length() == 0) say(getString(R.string.starter_loading))
         if (stack.size == 1) show()
     }
 
@@ -877,9 +884,6 @@ class MainActivity : Activity() {
         else -> emptyList()
     }
 
-    /** What the engine refuses is said: a row can be out of date after a sync. */
-    private fun attempt(work: () -> Unit) = try { work() } catch (e: EngineError) { say(e.message ?: "") }
-
     private fun copyText(text: String) {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
         act(getString(R.string.copied))
@@ -970,8 +974,8 @@ class MainActivity : Activity() {
         } else {
             out += getString(R.string.new_folder) to { newFolder(r.place) }
             if (clip != null) out += getString(R.string.paste_into) to { paste(r.place) }
-            out += getString(R.string.copy_folder) to { folderClip = r.place to false; clip = null; act(getString(R.string.copied)) }
-            out += getString(R.string.cut_folder) to { folderClip = r.place to true; clip = null; act(getString(R.string.cut_done)) }
+            out += getString(R.string.copy_folder) to { folderClip = named(r) to false; clip = null; act(getString(R.string.copied)) }
+            out += getString(R.string.cut_folder) to { folderClip = named(r) to true; clip = null; act(getString(R.string.cut_done)) }
             if (folderClip != null) out += getString(R.string.paste_folder_into) to { pasteFolder(r.place) }
             out += getString(R.string.rename) to {
                 askText(getString(R.string.rename), getString(R.string.name), r.name) { n ->
@@ -993,6 +997,9 @@ class MainActivity : Activity() {
         out += getString(R.string.export_folder) to { exportFolder(r.place) }
         return out
     }
+
+    /** A folder's place with its name, so the engine can tell when another one is there by then. */
+    private fun named(r: Row.Lib) = JSONObject(r.place.toString()).put("name", r.name)
 
     private fun folderMove(r: Row.Lib, up: Boolean) {
         val moved = Engine.call("folder_move", JSONObject().put("place", r.place).put("up", up)) as? JSONObject ?: return
@@ -1273,7 +1280,11 @@ class MainActivity : Activity() {
             if (cur.kind == Kind.SCHEDULES) reload()
             if (!Alarms.exactAllowed(this) && Build.VERSION.SDK_INT >= 31) {
                 say(getString(R.string.allow_alarms))
-                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+                try {
+                    startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+                } catch (_: ActivityNotFoundException) {
+                    // Some TVs have no such screen: what to allow has been said.
+                }
             }
         }
     }
@@ -1286,7 +1297,7 @@ class MainActivity : Activity() {
     private fun playerCommands(): List<Pair<String, () -> Unit>> {
         val p = Engine.playing
         val out = ArrayList<Pair<String, () -> Unit>>()
-        out += getString(if (p != null) R.string.pause else R.string.play) to { Engine.toggle() }
+        out += getString(if (Engine.sounding) R.string.pause else R.string.play) to { Engine.toggle() }
         if (p != null) out += getString(R.string.stop) to { Engine.stop() }
         out += getString(R.string.back_n, seekStep()) to { Engine.run("seek", -1) }
         out += getString(R.string.forward_n, seekStep()) to { Engine.run("seek", 1) }
@@ -1820,7 +1831,7 @@ class MainActivity : Activity() {
             eq.optString("saved_name").takeIf { it.isNotEmpty() && !eq.isNull("saved_name") }
                 ?: presets.firstOrNull { it.getString("id") == eq.optString("preset") }?.getString("name") ?: ""
         }
-        f.button("${getString(R.string.preset)}: ${presetName()}") { b ->
+        val preset = f.button("${getString(R.string.preset)}: ${presetName()}") { b ->
             val names = presets.map { it.getString("name") } + saved().map { getString(R.string.saved_preset, it) }
             choose(getString(R.string.preset), names, presets.indexOfFirst { it.getString("id") == eq.optString("preset") }) { i ->
                 if (i < presets.size) Engine.call("set_preset", presets[i].getString("id"))
@@ -1834,10 +1845,14 @@ class MainActivity : Activity() {
                 sliders.forEachIndexed { j, s -> s.progress = bands.optInt(j) }
             }
         }
-        val bands = eq.optJSONArray("bands") ?: JSONArray(List(10) { 0 })
+        // Read each time: a preset picked here brings its own.
+        fun bands() = eq.optJSONArray("bands") ?: JSONArray(List(10) { 0 })
         names.forEachIndexed { i, n ->
-            sliders += f.slider(n, -12, 12, bands.optInt(i), db) { v ->
-                bands.put(i, v); eq.put("bands", bands); eq.put("preset", "custom"); eq.put("enabled", true); on.isChecked = true; send()
+            sliders += f.slider(n, -12, 12, bands().optInt(i), db) { v ->
+                eq.put("bands", bands().put(i, v)).put("preset", "custom").put("saved_name", JSONObject.NULL).put("enabled", true)
+                on.isChecked = true
+                send()
+                preset.text = "${getString(R.string.preset)}: ${presetName()}"
             }
         }
         f.slider(getString(R.string.preamp), -12, 12, eq.optInt("preamp_db"), db) { v ->
@@ -1910,20 +1925,17 @@ class MainActivity : Activity() {
     // ---- import, export ----
 
     private fun importPlaylist() {
-        @Suppress("DEPRECATION")
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT)
+        pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT)
     }
 
     private fun importFolder() {
-        @Suppress("DEPRECATION")
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), IMPORT_FOLDER)
+        pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), IMPORT_FOLDER)
     }
 
     /** Each top folder of the place as its own playlist file, in a new folder inside the one picked. */
     private fun exportFolder(place: JSONObject) {
         exportFiles = Engine.call("export_folder", place) as JSONObject
-        @Suppress("DEPRECATION")
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), EXPORT_FOLDER)
+        pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), EXPORT_FOLDER)
     }
 
     /** Every playlist file under a picked folder, with the subfolders it sits in. Slow on a big folder: off the main thread. */
@@ -1959,8 +1971,7 @@ class MainActivity : Activity() {
 
     private fun exportAs(text: String, name: String) {
         exportText = text
-        @Suppress("DEPRECATION")
-        startActivityForResult(
+        pickFile(
             Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/x-mpegurl").putExtra(Intent.EXTRA_TITLE, "$name.m3u"),
             EXPORT,
         )
@@ -2060,7 +2071,7 @@ class MainActivity : Activity() {
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(info)
             if (!Engine.started) return
-            info.addAction(AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, getString(if (Engine.playing != null) R.string.pause else R.string.play)))
+            info.addAction(AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, getString(if (Engine.sounding) R.string.pause else R.string.play)))
             playerCommands().take(actionIds.size).forEachIndexed { i, (label, _) -> info.addAction(AccessibilityAction(actionIds[i], label)) }
         }
 
@@ -2090,7 +2101,7 @@ class MainActivity : Activity() {
             super.onInitializeAccessibilityNodeInfo(info)
             val r = cur.rows.getOrNull(pos) ?: return
             val click = when (r) {
-                is Row.Station -> getString(if (isPlaying(r.s)) R.string.pause else R.string.play)
+                is Row.Station -> getString(if (isPlaying(r.s) && !Engine.paused) R.string.pause else R.string.play)
                 is Row.Folder, is Row.Lib -> getString(R.string.open)
                 is Row.More -> getString(R.string.load_more)
                 is Row.Item -> getString(R.string.turn_on_off)

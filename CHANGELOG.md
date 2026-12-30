@@ -43,6 +43,11 @@ Stations and lists:
 - Folders in Browse can be moved up and down.
 - Search and Browse have 19 sorts, up from 9, and Reverse order.
 - Settings can turn off single networks, and turn all directories or networks on or off at once.
+- Cutting a folder and pasting it back where it was no longer deletes it.
+- After you pick an equalizer preset, moving one band keeps the others of that preset. Before, they jumped back.
+- A daily or weekly schedule comes back after a recording that failed at once, and after an app update.
+- Import and export no longer crash on TVs without a file picker.
+- Play and Pause are named for what they do: a paused station offers Play.
 - Load more in Browse stays when it fails, and you hear why. Before, the row went away.
 - Exporting over a longer playlist file no longer leaves the end of the old one in it.
 - Leaving the app during its daily update check no longer crashes it. When an update cannot be installed, you hear why.

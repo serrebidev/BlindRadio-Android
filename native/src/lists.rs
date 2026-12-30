@@ -25,6 +25,11 @@ impl Place {
 				.unwrap_or_default(),
 		})
 	}
+
+	/// Whether `folder` sits directly in this place.
+	fn is_parent_of(&self, folder: &Place) -> bool {
+		self.list == folder.list && folder.path.split_last().is_some_and(|(_, parent)| parent == self.path)
+	}
 }
 
 fn place_json(list: &str, path: &[usize]) -> Value {
@@ -364,8 +369,16 @@ impl Core {
 				if from.list == to.list && to.path.starts_with(&from.path) {
 					return Err("a folder cannot go inside itself".into());
 				}
+				// Already there: it would merge into itself, and a cut would then delete it.
+				if to.is_parent_of(&from) {
+					return Ok(json!(false));
+				}
 				let (src, dst) = (dest(&from).ok_or("cannot copy from here")?, dest(&to).ok_or("cannot paste here")?);
 				let folder = self.library.folder_snapshot(&src).ok_or("no such folder")?;
+				// Its place is by number: another folder can have moved there since the copy.
+				if arg["from"]["name"].as_str() != Some(folder.name.as_str()) {
+					return Err("The list has changed. Copy the folder again.".into());
+				}
 				let added = self.library.add_folder_to(&dst, folder).is_some();
 				if added && cut {
 					match from.list.as_str() {
@@ -584,6 +597,16 @@ impl Core {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn a_folder_pasted_where_it_is_is_told_apart() {
+		let at = |list: &str, path: &[usize]| Place::of(&place_json(list, path)).unwrap();
+		assert!(at("a", &[]).is_parent_of(&at("a", &[2])));
+		assert!(at("a", &[2]).is_parent_of(&at("a", &[2, 0])));
+		assert!(!at("a", &[]).is_parent_of(&at("a", &[2, 0])));
+		assert!(!at("b", &[]).is_parent_of(&at("a", &[2])));
+		assert!(!at("a", &[]).is_parent_of(&at("a", &[])));
+	}
 
 	#[test]
 	fn pasted_addresses_are_cleaned_and_checked() {

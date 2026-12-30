@@ -152,10 +152,13 @@ object Engine {
 
     fun toggle() = run("toggle")
 
-    /** For Play and Pause as buttons of their own: a headset, a remote. */
-    fun play() { if (playing == null || paused) toggle() }
+    /** Play or pause: which of them [toggle] does now. */
+    val sounding get() = playing != null && !paused
 
-    fun pause() { if (playing != null && !paused) toggle() }
+    /** For Play and Pause as buttons of their own: a headset, a remote. */
+    fun play() { if (!sounding) toggle() }
+
+    fun pause() { if (sounding) toggle() }
 
     fun stop() = run("stop")
 }

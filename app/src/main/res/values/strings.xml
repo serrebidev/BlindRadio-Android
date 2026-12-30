@@ -136,7 +136,7 @@
     <string name="sync_other">Choose another folder</string>
     <string name="sync_stop">Stop syncing</string>
     <string name="sync_failed">Favorites not synced: %s</string>
-    <string name="no_folder_picker">This device has no folder picker</string>
+    <string name="no_folder_picker">This device has no file or folder picker</string>
     <string name="receiver_mode">Mode</string>
     <string name="receiver_moved">Receiver moved to %s</string>
     <string name="other_listeners">Other listeners: %d</string>
