@@ -39,6 +39,14 @@ fn dest(p: &Place) -> Option<StationDest> {
 	}
 }
 
+/// A typed or pasted stream address. Copies from web pages carry quotes and invisible characters
+/// around it; `sdr://` is a SpyServer.
+pub(crate) fn stream_url(text: &str) -> Result<String, String> {
+	let url = text.trim_start_matches(|c: char| !c.is_ascii_alphabetic()).trim_end_matches(|c: char| c.is_whitespace() || c == '"');
+	let known = ["http://", "https://", "sdr://"].iter().any(|scheme| url.to_ascii_lowercase().starts_with(scheme));
+	known.then(|| url.to_string()).ok_or_else(|| "Enter an address that starts with http://, https:// or sdr://".into())
+}
+
 impl Core {
 	/// A list's flat station order, as the desktop dial plays it.
 	pub(crate) fn main_list(&self) -> (String, String, Vec<Station>) {
@@ -339,6 +347,15 @@ impl Core {
 				self.save_library();
 				json!(added)
 			}
+			// Every station of a list or folder, without its folders. The number added.
+			"add_all" => {
+				let p = place()?;
+				let (_, mut stations, folders) = self.tree_under(&Place::of(&arg["from"])?)?;
+				stations.extend(folders.iter().flat_map(Folder::all_stations));
+				let added = stations.iter().filter(|s| self.add_to(&p, s)).count();
+				self.save_library();
+				json!(added)
+			}
 			// A whole folder, everything under it, copied or moved into another list or folder.
 			"folder_paste" => {
 				let (from, to, cut) = (Place::of(&arg["from"])?, place()?, arg["cut"].as_bool().unwrap_or(false));
@@ -470,23 +487,38 @@ impl Core {
 				json!(ok)
 			}
 			"edit" => {
+				let id = arg["id"].as_str().ok_or("id")?;
+				let url = stream_url(arg["url"].as_str().unwrap_or_default())?;
+				let name = arg["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).unwrap_or(&url);
 				let info = arg["info"].as_str().filter(|i| !i.trim().is_empty());
-				let ok = self.library.update_station(
-					arg["id"].as_str().ok_or("id")?,
-					arg["name"].as_str().unwrap_or_default().trim(),
-					arg["url"].as_str().unwrap_or_default().trim(),
-					info,
-				);
+				if let Some(playing) = self.tuner.playing().filter(|s| s.id == id) {
+					// It plays on from the old address; Play after Stop takes the new one.
+					self.remembered = Some(playing.clone());
+				}
+				let copies = self
+					.played
+					.iter_mut()
+					.chain(self.remembered.as_mut())
+					.chain(self.settings.last_station.as_mut())
+					.chain(self.settings.schedules.iter_mut().map(|e| &mut e.station));
+				for st in copies.filter(|st| st.id == id) {
+					st.name = name.to_string();
+					st.url = url.clone();
+					st.info = info.map(String::from);
+				}
+				let ok = self.library.update_station(id, name, &url, info);
 				self.save_library();
+				self.save_settings();
 				json!(ok)
 			}
 			"add_custom" => {
-				let name = arg["name"].as_str().unwrap_or_default().trim();
-				let url = arg["url"].as_str().unwrap_or_default().trim();
-				if url.is_empty() {
-					return Err("no address".into());
-				}
-				let st = self.library.add_custom(if name.is_empty() { url } else { name }, url);
+				let url = stream_url(arg["url"].as_str().unwrap_or_default())?;
+				let name = arg["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).unwrap_or(&url);
+				// No place: Custom Stations.
+				let st = match place().ok().and_then(|p| dest(&p)) {
+					Some(at) => self.library.add_custom_to(name, &url, &at),
+					None => self.library.add_custom(name, &url),
+				};
 				self.save_library();
 				serde_json::to_value(st).map_err(|e| e.to_string())?
 			}
@@ -528,6 +560,7 @@ impl Core {
 				let (_, stations, folders) = self.tree_under(&Place::of(&arg)?)?;
 				json!(import::m3u_tree_text(&stations, &folders))
 			}
+			"export_station" => json!(import::m3u_tree_text(&[station(&arg)?], &[])),
 			"export_folder" => {
 				// [{name: "Jazz.m3u", text}]: a file per top folder, the app writes them.
 				let (name, stations, folders) = self.tree_under(&Place::of(&arg)?)?;
@@ -540,5 +573,19 @@ impl Core {
 			_ => return Err(format!("unknown op {op}")),
 		};
 		Ok(v)
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn pasted_addresses_are_cleaned_and_checked() {
+		assert_eq!(stream_url(" \u{feff}\"https://example.com/a\" ").unwrap(), "https://example.com/a");
+		assert_eq!(stream_url("SDR://example.com:5555").unwrap(), "SDR://example.com:5555");
+		for bad in ["", "example.com/a", "ftp://example.com/a"] {
+			assert!(stream_url(bad).is_err(), "{bad}");
+		}
 	}
 }

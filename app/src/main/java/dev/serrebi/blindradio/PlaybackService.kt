@@ -89,7 +89,8 @@ class PlaybackService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            Engine.stop()
+            // With nothing playing, what runs is a recording in the background.
+            if (Engine.playing == null && Engine.recording) Engine.run("record") else Engine.stop()
         }
         startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         update()
@@ -107,7 +108,7 @@ class PlaybackService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_radio)
-            .setContentTitle(Engine.playing?.optString("name") ?: getString(if (Engine.busy) R.string.recording else R.string.app_name))
+            .setContentTitle(Engine.playing?.optString("name") ?: getString(if (Engine.recording) R.string.recording else R.string.app_name))
             .setContentText(Engine.line)
             .setContentIntent(open)
             .setOngoing(true)

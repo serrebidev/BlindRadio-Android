@@ -20,16 +20,17 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use blindradio_core::Engine;
+use blindradio_core::history::{self, SessionHistory};
 use blindradio_core::import;
 use blindradio_core::library::{Folder, Library, StationDest};
 use blindradio_core::output::{DeviceEvent, MixerCmd, Output, output_devices};
-use blindradio_core::receiver::{self, Change, Kind, SQUELCH, State, TONES};
+use blindradio_core::receiver::{self, Change, Kind, SQUELCH, Seek, Sought, State, TONES};
 use blindradio_core::record::WavSave;
 use blindradio_core::schedule::{Repeat, ScheduledRecording};
 use blindradio_core::segments::{Jump, Which};
-use blindradio_core::settings::{ChannelMode, EqPreset, EqSettings, MAX_SPEED, MIN_SPEED, Settings, StationEq};
+use blindradio_core::settings::{ChannelMode, EqPreset, EqSettings, MAX_SPEED, MIN_SPEED, Settings, SleepAction, StationEq, StationSettings};
 use blindradio_core::sleep::SleepTimer;
-use blindradio_core::sources::{Endpoints, Node, SearchQuery, Sort, SortField, Sources};
+use blindradio_core::sources::{ADD_CAP, Endpoints, Node, SearchQuery, Sort, SortField, Sources, frequencies, networks};
 use blindradio_core::station::{Source, Station};
 use blindradio_core::{store, sync};
 use blindradio_core::tuner::{LiveFactory, Sink, Tuner, TunerEvent};
@@ -49,19 +50,6 @@ const STARTER_FIRST: Duration = Duration::from_secs(10);
 const VOLUME_MAX_POINTS: i32 = 200;
 /// Decoded time-shift costs about 11 MB a minute: a TV has 2 GB in all.
 const ANDROID_SHIFT_MINUTES: u32 = 5;
-
-/// Sorts offered in Search and Browse, with their labels.
-pub const SORTS: [SortField; 9] = [
-	SortField::Default,
-	SortField::Name,
-	SortField::Votes,
-	SortField::ClickCount,
-	SortField::ClickTrend,
-	SortField::Bitrate,
-	SortField::Country,
-	SortField::Language,
-	SortField::Random,
-];
 
 pub const PRESETS: [EqPreset; 26] = [
 	EqPreset::Flat,
@@ -104,6 +92,31 @@ impl Sink for Shared {
 const TUNE_SETTLES: Duration = Duration::from_millis(2500);
 /// Tune receiver says the frequency itself: its title, which follows the sound, stays quiet.
 const TUNE_QUIET: Duration = Duration::from_secs(8);
+/// A seek that gets no answer from the receiver this long is over.
+const SEEK_GIVES_UP: Duration = Duration::from_secs(5);
+/// Schedules are of shortwave and below.
+const SHORTWAVE_END: u64 = 30_000_000;
+/// Frequency directory rows shown at most.
+const FREQUENCY_ROWS: usize = 500;
+/// Time to cancel the sleep timer before it closes the app.
+const SLEEP_WARNING: Duration = Duration::from_secs(15);
+
+/// A seek for the next FM station, one step at a time.
+struct Seeking {
+	url: String,
+	search: Seek,
+	asked: u64,
+	since: Instant,
+	/// How long it listens to this frequency.
+	listens: Duration,
+}
+
+/// The signal must be from the new frequency, and servers take listeners that hurry, or that keep
+/// a steady beat, for robots.
+fn seek_listens() -> Duration {
+	let odd = SystemTime::now().duration_since(UNIX_EPOCH).is_ok_and(|t| t.subsec_micros() % 2 == 1);
+	Duration::from_millis(if odd { 1500 } else { 1000 })
+}
 
 /// Work finished on the network runtime, handed back to the main thread by `poll`.
 /// One folder's directory read: where it is filed, where it came from, what came back.
@@ -135,6 +148,8 @@ pub struct Core {
 	/// The stations of the list on screen, for dial tuning by index.
 	dial: Vec<Station>,
 	song: Option<String>,
+	/// Songs heard since the station was tuned in, for stations that publish none.
+	history: SessionHistory,
 	/// The title at the playhead last poll: a change splits a song recording.
 	heard: Option<String>,
 	/// What Play/Pause plays after a stop.
@@ -148,6 +163,8 @@ pub struct Core {
 	playing_since: Option<(String, Instant)>,
 	reported: bool,
 	sleep: SleepTimer,
+	/// The sleep timer has ended: when it closes the app.
+	sleep_acts: Option<Instant>,
 	/// Scheduled entries already started: (entry id, occurrence).
 	sched_fired: HashSet<(String, u64)>,
 	sched_active: Option<(String, u64)>,
@@ -156,6 +173,7 @@ pub struct Core {
 	starter_due: Instant,
 	/// The web receiver last tuned from here: station address, Hz, when.
 	tuned: Option<(String, u64, Instant)>,
+	seeking: Option<Seeking>,
 	/// What the mixer was last told, so a dial move sends nothing new.
 	heard_eq: EqSettings,
 	heard_channels: ChannelMode,
@@ -259,6 +277,7 @@ impl Core {
 			search_task: None,
 			dial: Vec::new(),
 			song: None,
+			history: SessionHistory::default(),
 			heard: None,
 			played: Vec::new(),
 			played_at: None,
@@ -266,11 +285,13 @@ impl Core {
 			playing_since: None,
 			reported: false,
 			sleep: SleepTimer::default(),
+			sleep_acts: None,
 			sched_fired: HashSet::new(),
 			sched_active: None,
 			last_sched_poll: Instant::now(),
 			starter_due: Instant::now() + STARTER_FIRST,
 			tuned: None,
+			seeking: None,
 			last_device_poll: Instant::now(),
 			output_on: true,
 			engine,
@@ -399,8 +420,10 @@ impl Core {
 		Ok((st.clone(), state))
 	}
 
-	/// `{"text": "98.5"}`, `{"up": true, "by": 5000}` (no `by`: the usual step) or `{"mode": "usb"}`.
+	/// `{"text": "98.5"}`, `{"up": true, "by": 5000}` (no `by`: the usual step), `{"hz": 9410000}`
+	/// or `{"mode": "usb"}`, which goes with any of them.
 	fn tune_receiver(&mut self, arg: &Value) -> Result<String, String> {
+		self.seeking = None;
 		let (st, mut state) = self.receiver()?;
 		if !state.tunable {
 			return Err(format!("This receiver does not let listeners tune. {}", state.summary()));
@@ -410,9 +433,12 @@ impl Core {
 			_ => state.hz,
 		};
 		let hz = if let Some(text) = arg["text"].as_str() {
-			state.parse(text).ok_or_else(|| {
-				format!("Enter a frequency within {}", state.range())
+			state.parse(text).ok_or_else(|| match state.other_band(text) {
+				Some(band) => format!("That frequency is in the band {}. Choose it with the Band button.", band.name),
+				None => format!("Enter a frequency within {}", state.range()),
 			})?
+		} else if let Some(hz) = arg["hz"].as_u64() {
+			hz
 		} else if let Some(up) = arg["up"].as_bool() {
 			state.step(from, arg["by"].as_u64(), up)
 		} else {
@@ -424,17 +450,32 @@ impl Core {
 		}
 		self.tuned = Some((st.url, hz, Instant::now()));
 		state.hz = hz;
-		state.mode = state.kind.modes().iter().find(|m| Some(m.id) == mode).or(state.mode);
+		state.mode = state.modes.iter().copied().find(|m| Some(m.id) == mode).or(state.mode);
 		Ok(state.describe())
 	}
 
 	/// `{"width": "2.4"}` in kHz (blank: automatic), `{"squelch": -80}` or null, `{"decoder": "rtty170"}`
-	/// or null, `{"tone": "1000"}` or `{"mono": true}`.
+	/// or null, `{"tone": "1000"}`, `{"mono": true}`, `{"edges": ["-4900", "4900"]}` in Hz,
+	/// `{"antenna": 1}`, `{"filter": [0, true]}`, `{"band": 2}` or `{"programme": 3}`.
 	fn change_receiver(&mut self, arg: &Value) -> Result<(), String> {
 		let (st, state) = self.receiver()?;
 		let (name, value) = arg.as_object().and_then(|o| o.iter().next()).ok_or("change")?;
 		let text = value.as_str().map(str::trim).filter(|t| !t.is_empty());
+		let at = |v: &Value| v.as_u64().map(|i| i as usize).ok_or_else(|| name.clone());
 		let change = match name.as_str() {
+			"edges" => {
+				let end = |i: usize| value[i].as_str().unwrap_or_default();
+				let (low, high) = state.parse_edges(end(0), end(1)).ok_or("Enter a low cut and a higher high cut, in Hz")?;
+				Change::Edges(low, high)
+			}
+			"antenna" => Change::Antenna(at(value)?),
+			"filter" => Change::Filter(at(&value[0])?, value[1].as_bool().unwrap_or_default()),
+			"band" => {
+				// Another band is another frequency.
+				(self.seeking, self.tuned) = (None, None);
+				Change::Band(at(value)?)
+			}
+			"programme" => Change::Programme(at(value)?),
 			"width" => Change::Width(match text {
 				Some(text) => Some(state.parse_width(text).ok_or("Enter a filter width from 0.05 kHz, or leave it blank for automatic")?),
 				None => None,
@@ -452,6 +493,48 @@ impl Core {
 		receiver::change(&st.url, change).then_some(()).ok_or_else(|| "Receiver not connected".into())
 	}
 
+	/// Seek up (true) or down (false); a second press, or null, stops it. What to say.
+	fn seek_receiver(&mut self, up: Option<bool>) -> Result<&'static str, String> {
+		let stopped = self.seeking.take().is_some();
+		let Some(up) = up.filter(|_| !stopped) else {
+			return Ok("Seek stopped");
+		};
+		let (st, state) = self.receiver()?;
+		self.seeking = Some(Seeking { url: st.url, search: Seek::new(up), asked: state.hz, since: Instant::now(), listens: seek_listens() });
+		Ok("Seeking")
+	}
+
+	/// From poll(): the next step of a seek, once the receiver has been heard where it is.
+	fn seek_tick(&mut self, out: &mut Vec<Value>) {
+		let Some(mut seeking) = self.seeking.take() else { return };
+		let playing = self.tuner.playing().is_some_and(|p| p.url == seeking.url);
+		let state = receiver::state(&seeking.url)
+			.filter(|r| playing && !r.refused && r.can_seek() && seeking.since.elapsed() <= SEEK_GIVES_UP);
+		let Some(mut now) = state else {
+			return out.push(json!({ "k": "seek", "text": "Seek stopped" }));
+		};
+		if now.waiting || now.hz != seeking.asked || seeking.since.elapsed() < seeking.listens {
+			self.seeking = Some(seeking);
+			return;
+		}
+		let (hz, found) = match seeking.search.next(&now) {
+			Sought::Try(hz) => (hz, None),
+			Sought::Found(hz) => (hz, Some(true)),
+			Sought::Nothing(hz) => (hz, Some(false)),
+		};
+		if hz != now.hz && !receiver::tune(&seeking.url, hz, None) {
+			return out.push(json!({ "k": "seek", "text": "Seek stopped" }));
+		}
+		self.tuned = Some((seeking.url.clone(), hz, Instant::now()));
+		now.hz = hz;
+		let text = found.map(|found| if found { now.describe() } else { "No station found, seek again to go on".into() });
+		out.push(json!({ "k": "seek", "number": now.number(hz), "text": text }));
+		if found.is_none() {
+			(seeking.asked, seeking.since, seeking.listens) = (hz, Instant::now(), seek_listens());
+			self.seeking = Some(seeking);
+		}
+	}
+
 	/// A title that only repeats what Tune receiver just said.
 	fn said_by_tuning(&self, title: &str) -> bool {
 		self.tuned.as_ref().is_some_and(|(url, _, at)| {
@@ -461,7 +544,10 @@ impl Core {
 
 	fn status_line(&self) -> String {
 		let Some(st) = self.tuner.playing() else {
-			return "Stopped".into();
+			return match self.tuner.recording_station() {
+				Some(recorded) => format!("Stopped, recording {}", recorded.name),
+				None => "Stopped".into(),
+			};
 		};
 		let mut line = st.name.clone();
 		if let Some(song) = self.tuner.heard_title().or_else(|| self.song.clone()) {
@@ -481,7 +567,11 @@ impl Core {
 			}
 		}
 		if self.tuner.is_recording() {
-			tail.push(if self.tuner.recording_paused() { "recording paused" } else { "recording" }.into());
+			let what = if self.tuner.recording_paused() { "recording paused" } else { "recording" };
+			tail.push(match self.tuner.recording_station().filter(|_| self.tuner.recording_is_background()) {
+				Some(recorded) => format!("{what} {}", recorded.name),
+				None => what.into(),
+			});
 		}
 		if let Some(f) = self.tuner.format() {
 			let ch = match f.channels {
@@ -516,6 +606,9 @@ impl Core {
 		add("Location", d.location.clone());
 		add("Language", d.language.clone());
 		add("Call sign", d.call_sign.clone());
+		add("Antenna", d.antenna.clone());
+		add("Equipment", d.equipment.clone());
+		add("About", d.about.clone());
 		let playing_here = self.tuner.playing().is_some_and(|p| p.id == s.id);
 		match self.tuner.format().filter(|_| playing_here) {
 			Some(f) => add(
@@ -543,8 +636,17 @@ impl Core {
 		lines.join("\n")
 	}
 
-	fn play(&mut self, st: &Station) {
+	/// A recording of another station goes on in the background. One of this station ends, unless
+	/// it has a stream of its own already: this start cuts the stream it takes its sound from.
+	fn play(&mut self, st: &Station, out: &mut Vec<Value>) {
+		if !self.tuner.recording_is_background()
+			&& self.tuner.recording_station_id().as_deref() == Some(st.id.as_str())
+			&& let Some(t) = self.finish_recording()
+		{
+			saved_event(out, &t);
+		}
 		self.song = None;
+		self.history.station_changed(&st.id);
 		self.remembered = Some(st.clone());
 		self.apply_station_volume(st);
 		self.tuner.play(st, Instant::now());
@@ -561,7 +663,8 @@ impl Core {
 		if let Some(playing) = self.remembered_playing() {
 			self.remembered = Some(playing);
 		}
-		let saved = self.finish_recording();
+		// A recording in the background is not playback's to end.
+		let saved = if self.tuner.recording_is_background() { None } else { self.finish_recording() };
 		self.song = None;
 		self.playing_since = None;
 		self.tuner.stop();
@@ -588,10 +691,10 @@ impl Core {
 		}
 		if self.tuner.playing().is_some() {
 			if let Some(t) = self.stop() {
-				say(out, t);
+				saved_event(out, &t);
 			}
 		} else if let Some(st) = self.remembered.clone() {
-			self.play(&st);
+			self.play(&st, out);
 		} else {
 			say(out, "Nothing to play".into());
 		}
@@ -643,13 +746,13 @@ impl Core {
 		self.played_at = Some(next as usize);
 		let st = self.played[next as usize].clone();
 		self.stepping = true;
-		self.play(&st);
+		self.play(&st, out);
 	}
 
 	fn record(&mut self, out: &mut Vec<Value>) {
 		if self.tuner.is_recording() {
 			if let Some(t) = self.finish_recording() {
-				say(out, t);
+				saved_event(out, &t);
 			}
 			return;
 		}
@@ -732,7 +835,8 @@ impl Core {
 		let now = unix_now();
 		if let Some((id, occ)) = self.sched_active.clone() {
 			let end = self.settings.schedules.iter().find(|e| e.id == id).map(|e| e.end_of(occ));
-			if end.is_some_and(|e| now >= e) || !self.tuner.is_recording() {
+			// A deleted entry has no end: it stops now.
+			if end.is_none_or(|e| now >= e) || !self.tuner.is_recording() {
 				if let Some(t) = self.finish_recording() {
 					saved_event(out, &t);
 				}
@@ -751,7 +855,7 @@ impl Core {
 					continue;
 				}
 				say(out, format!("Alarm: {}", entry.station.name));
-				self.play(&entry.station);
+				self.play(&entry.station, out);
 				self.once_done(&entry.id);
 				continue;
 			}
@@ -774,6 +878,33 @@ impl Core {
 		}
 	}
 
+	/// Playback stops. Closing the app comes after a warning, and never while something records.
+	fn sleep_ended(&mut self, now: Instant, out: &mut Vec<Value>) {
+		let playing = self.tuner.playing().is_some();
+		if let Some(t) = self.stop() {
+			saved_event(out, &t);
+		}
+		if self.settings.sleep_action != SleepAction::Close {
+			if playing {
+				say(out, "Sleep timer: stopped".into());
+			}
+		} else if self.tuner.is_recording() {
+			warn(out, "Sleep timer: still recording, BlindRadio stays open");
+		} else if playing {
+			self.sleep_acts = Some(now + SLEEP_WARNING);
+			warn(out, "Sleep timer: BlindRadio closes in 15 seconds. To cancel, open Menu, Sound, Sleep timer, Off.");
+		}
+	}
+
+	/// The browse folders with nothing above them: Networks, then the directories.
+	fn browse_roots(&self) -> Vec<Node> {
+		let mut roots: Vec<Node> = Sources::roots().into_iter().filter(|n| matches!(n, Node::Folder { id, .. } if id == "net")).collect();
+		roots.extend(Sources::directories());
+		roots.retain(|n| !matches!(n, Node::Folder { id, .. } if self.settings.disabled_sources.contains(id)));
+		order_folders(&mut roots, self.settings.browse_order.get(""));
+		roots
+	}
+
 	fn once_done(&mut self, id: &str) {
 		if let Some(e) = self.settings.schedules.iter_mut().find(|e| e.id == id)
 			&& e.repeat == Repeat::Once
@@ -790,7 +921,14 @@ impl Core {
 			.schedules
 			.iter()
 			.filter(|e| e.enabled)
-			.filter_map(|e| if e.occurrence_at(now).is_some() { Some(now) } else { e.next_after(now) })
+			.filter_map(|e| {
+				let due = if e.alarm { e.alarm_due(now) } else { e.occurrence_at(now).filter(|_| e.is_due(now)) };
+				// One that has started already must not wake the phone again.
+				match due {
+					Some(occ) if !self.sched_fired.contains(&(e.id.clone(), occ)) => Some(now),
+					_ => e.next_after(now),
+				}
+			})
 			.min()
 	}
 
@@ -827,7 +965,9 @@ impl Core {
 					}
 					self.refresh_sound();
 				}
-				TunerEvent::Title { station_id, title, .. } if here(&station_id) => {
+				TunerEvent::Title { station_id, title, at } if here(&station_id) => {
+					self.history.station_changed(&station_id);
+					self.history.title(title.as_deref(), at);
 					if self.settings.announce_titles
 						&& let Some(t) = &title
 						&& self.song.as_ref() != Some(t)
@@ -846,13 +986,16 @@ impl Core {
 					if self.playing_since.as_ref().is_some_and(|(id, _)| *id == station_id) {
 						self.playing_since = None;
 					}
-					say(&mut out, format!("Failed: {name}: {reason}"))
+					let unavailable = self.tuner.playing().filter(|p| p.id == station_id).and_then(|p| p.details.unavailable.clone());
+					say(&mut out, format!("Failed: {name}: {}", unavailable.unwrap_or(reason)))
 				}
 				TunerEvent::Reconnecting { station_id } if here(&station_id) => {
 					say(&mut out, "Connection lost. Reconnecting.".into())
 				}
 				TunerEvent::Reconnected { station_id } if here(&station_id) => say(&mut out, "Reconnected".into()),
-				TunerEvent::RecordingFailed { .. } => say(&mut out, "Recording stream failed; file saved".into()),
+				TunerEvent::RecordingFailed { .. } => say(&mut out, "The recorded station's stream was lost. The recording ended and was saved.".into()),
+				TunerEvent::RecordingError(error) => say(&mut out, format!("Recording problem: {error}")),
+				TunerEvent::RecognitionError(error) => say(&mut out, format!("Song recognition failed: {error}")),
 				_ => {}
 			}
 		}
@@ -912,9 +1055,18 @@ impl Core {
 			}
 		}
 		if self.sleep.due(now) {
-			self.stop();
-			say(&mut out, "Sleep timer: stopped".into());
+			self.sleep_ended(now, &mut out);
 		}
+		if self.sleep_acts.take_if(|at| now >= *at).is_some() {
+			// A recording that began since the warning is kept.
+			if self.tuner.is_recording() {
+				warn(&mut out, "Sleep timer: still recording, BlindRadio stays open");
+			} else {
+				self.stop();
+				out.push(json!({ "k": "close" }));
+			}
+		}
+		self.seek_tick(&mut out);
 		if now.duration_since(self.last_sched_poll) >= Duration::from_secs(1) {
 			self.last_sched_poll = now;
 			self.check_schedules(&mut out);
@@ -940,7 +1092,8 @@ impl Core {
 			"playing": self.tuner.playing(),
 			"line": self.status_line(),
 			// Keeps the playback service (and its wake lock) up for a recording with nothing playing.
-			"busy": self.tuner.is_recording() || self.sched_active.is_some(),
+			"busy": self.tuner.is_recording() || self.sched_active.is_some() || self.sleep_acts.is_some(),
+			"recording": self.tuner.is_recording(),
 		})
 	}
 
@@ -971,10 +1124,8 @@ impl Core {
 				if let Some(st) = self.dial.get(i).cloned() {
 					if self.tuner.playing().is_none_or(|p| p.id != st.id) {
 						self.song = None;
-						if let Some(t) = self.finish_recording() {
-							saved_event(&mut out, &t);
-						}
 					}
+					self.history.station_changed(&st.id);
 					self.remembered = Some(st.clone());
 					self.apply_station_volume(&st);
 					self.tuner.focus(&self.dial, i, Instant::now());
@@ -984,13 +1135,32 @@ impl Core {
 			}
 			"play" => {
 				let st = station(&arg)?;
-				if self.tuner.playing().is_some_and(|p| p.id != st.id || p.url != st.url)
-					&& let Some(t) = self.finish_recording()
-				{
-					saved_event(&mut out, &t);
-				}
-				self.play(&st);
+				self.play(&st, &mut out);
 				said(out)
+			}
+			// Plays an address without filing it anywhere.
+			"open_url" => {
+				let url = lists::stream_url(arg.as_str().unwrap_or_default())?;
+				let st = Station {
+					id: format!("url:{url}"),
+					name: url.clone(),
+					url,
+					source: Source::Custom,
+					info: None,
+					details: Default::default(),
+				};
+				self.play(&st, &mut out);
+				said(out)
+			}
+			// What the station at an address calls itself, for the name field of a form.
+			"station_name" => {
+				let url = lists::stream_url(arg["url"].as_str().unwrap_or_default())?;
+				let (client, seq) = (self.engine.ctx.client.clone(), arg["seq"].clone());
+				self.spawn(async move {
+					let name = blindradio_core::net::station_name(&client, &url).await.ok();
+					Done::Out(json!({ "k": "name", "seq": seq, "name": name }))
+				});
+				Value::Null
 			}
 			"stop" => {
 				if let Some(t) = self.stop() {
@@ -1062,7 +1232,9 @@ impl Core {
 			}
 			"sleep" => {
 				let minutes = arg.as_u64().unwrap_or(0) as u32;
-				json!(if minutes == 0 { self.sleep.cancel() } else { self.sleep.set(minutes, Instant::now()) })
+				self.sleep_acts = None;
+				let text = if minutes == 0 { self.sleep.cancel() } else { self.sleep.set(minutes, Instant::now()) };
+				json!(if minutes > 0 && self.settings.sleep_action == SleepAction::Close { format!("{text}: Close BlindRadio") } else { text })
 			}
 			"record" => {
 				self.record(&mut out);
@@ -1116,17 +1288,27 @@ impl Core {
 			"details_text" => json!(self.details(&station(&arg)?)),
 			"history" => {
 				let st = station(&arg)?;
+				// What was heard here stands in for a station that publishes no list.
+				let mut heard = SessionHistory::default();
+				if self.tuner.playing().is_some_and(|p| p.id == st.id) {
+					heard = std::mem::take(&mut self.history);
+					self.history.station_changed(&st.id);
+					for item in heard.items().into_iter().rev() {
+						self.history.title(Some(&item.title), item.played_at.unwrap_or_else(SystemTime::now));
+					}
+				}
 				let sources = self.sources.clone();
 				self.spawn(async move {
-					let items = sources.history(&st).await.unwrap_or_default();
-					let rows: Vec<String> = items
+					let (kind, items) = history::view(sources.history(&st).await, &heard);
+					let now = SystemTime::now();
+					let rows: Vec<Value> = items
 						.iter()
-						.map(|i| match i.played_at.and_then(|t| SystemTime::now().duration_since(t).ok()) {
-							Some(ago) => format!("{}, {} ago", i.title, fmt_dur(ago.as_secs_f32())),
-							None => i.title.clone(),
+						.map(|i| {
+							let row = i.played_at.map_or_else(|| i.title.clone(), |t| format!("{}, {}", i.title, history::ago(t, now)));
+							json!({ "row": row, "title": i.title })
 						})
 						.collect();
-					Done::Out(json!({ "k": "history", "name": st.name, "items": rows }))
+					Done::Out(json!({ "k": "history", "name": st.name, "heading": history::heading(kind), "items": rows }))
 				});
 				Value::Null
 			}
@@ -1137,7 +1319,7 @@ impl Core {
 					genre: pick("genre"),
 					country: pick("country"),
 					language: pick("language"),
-					sort: sort_of(&arg["sort"]),
+					sort: sort_of(&arg),
 				};
 				if self.settings.remember_search(&query.name) {
 					self.save_settings();
@@ -1191,6 +1373,28 @@ impl Core {
 				let (_, r) = self.receiver()?;
 				receiver_json(&r)
 			}
+			"receiver_seek" => json!(self.seek_receiver(arg.as_bool())?),
+			// What is scheduled on the frequencies the playing receiver covers.
+			"frequencies" => {
+				let (_, r) = self.receiver()?;
+				let (reach, text) = (r.low_hz..=r.high_hz, arg["text"].as_str().unwrap_or_default().to_string());
+				let (on_now, seq, sources) = (arg["now"].as_bool().unwrap_or(true), arg["seq"].clone(), self.sources.clone());
+				self.spawn(async move {
+					Done::Out(match sources.broadcasts().await {
+						Ok(all) => {
+							let found = frequencies::search(&all, &text, reach, on_now.then(frequencies::utc_now));
+							let rows: Vec<Value> = found
+								.iter()
+								.take(FREQUENCY_ROWS)
+								.map(|b| json!({ "label": b.label(), "hz": b.hz, "mode": b.mode }))
+								.collect();
+							json!({ "k": "frequencies", "seq": seq, "count": found.len(), "rows": rows })
+						}
+						Err(e) => json!({ "k": "frequencies", "seq": seq, "error": format!("Schedules not loaded: {e}") }),
+					})
+				});
+				Value::Null
+			}
 			"receiver_tune" => json!(self.tune_receiver(&arg)?),
 			"receiver_change" => {
 				self.change_receiver(&arg)?;
@@ -1209,7 +1413,7 @@ impl Core {
 			}
 			"receiver_favorite" => {
 				let (st, r) = self.receiver()?;
-				let tuned = r.saved(&st, r.link().ok_or("An FM-DX receiver has no saved frequencies")?);
+				let tuned = r.saved(&st, r.link().ok_or("This receiver has no saved frequencies")?);
 				let added = !self.library.is_favorite_station(&tuned);
 				if added {
 					self.library.toggle_favorite(&tuned);
@@ -1324,30 +1528,54 @@ impl Core {
 				});
 				Value::Null
 			}
-			"sorts" => Value::Array(SORTS.iter().enumerate().map(|(i, s)| json!({ "i": i, "name": s.label() })).collect()),
+			"sorts" => Value::Array(SortField::ALL.iter().enumerate().map(|(i, s)| json!({ "i": i, "name": s.label() })).collect()),
 			"browse" => match arg["id"].as_str().or(arg.as_str()) {
-				None => nodes_json(&Sources::directories()),
+				None => nodes_json(&self.browse_roots()),
 				Some(id) => {
-					let (id, sort) = (id.to_string(), sort_of(&arg["sort"]));
-					let sources = self.sources.clone();
+					let (id, sort) = (id.to_string(), sort_of(&arg));
+					let (sources, order) = (self.sources.clone(), self.settings.browse_order.get(&id).cloned());
 					self.spawn(async move {
 						Done::Out(match sources.children(&id, sort).await {
-							Ok(nodes) => json!({ "k": "browse", "id": id, "nodes": nodes_json(&nodes) }),
+							Ok(mut nodes) => {
+								order_folders(&mut nodes, order.as_ref());
+								json!({ "k": "browse", "id": id, "nodes": nodes_json(&nodes) })
+							}
 							Err(e) => json!({ "k": "browse", "id": id, "error": e.to_string() }),
 						})
 					});
 					Value::Null
 				}
 			},
-			"directories" => Value::Array(
-				Sources::directories()
-					.iter()
-					.filter_map(|n| match n {
-						Node::Folder { id, name } => Some(json!({ "id": id, "name": name })),
+			// The user's own order of one level's folders.
+			"browse_order" => {
+				let ids = arg["ids"].as_array().into_iter().flatten().filter_map(|i| i.as_str().map(String::from)).collect();
+				self.settings.browse_order.insert(arg["id"].as_str().unwrap_or_default().into(), ids);
+				self.save_settings();
+				Value::Null
+			}
+			// A directory's folder with everything under it, as a playlist.
+			"browse_export" => {
+				let (id, name, sort) = (arg["id"].as_str().ok_or("id")?.to_string(), arg["name"].clone(), sort_of(&arg));
+				let sources = self.sources.clone();
+				self.spawn(async move {
+					Done::Out(match sources.tree_up_to(&id, sort, ADD_CAP).await {
+						Ok((stations, folders)) if stations.is_empty() && folders.is_empty() => json!({ "k": "say", "text": "Nothing to export" }),
+						Ok((stations, folders)) => json!({ "k": "browse_export", "name": name, "text": import::m3u_tree_text(&stations, &folders) }),
+						Err(e) => json!({ "k": "say", "text": format!("Not exported: {e}") }),
+					})
+				});
+				Value::Null
+			}
+			// The switches of Settings: directories, then networks.
+			"directories" => {
+				let rows = |nodes: Vec<Node>, network: bool| {
+					nodes.into_iter().filter_map(move |n| match n {
+						Node::Folder { id, name } => Some(json!({ "id": id, "name": name, "network": network })),
 						_ => None,
 					})
-					.collect(),
-			),
+				};
+				Value::Array(rows(Sources::directories(), false).chain(rows(networks::folders(), true)).collect())
+			}
 			"starter" => {
 				self.get_starter();
 				Value::Null
@@ -1356,6 +1584,7 @@ impl Core {
 			"set_settings" => {
 				let mut s: Settings = serde_json::from_value(arg).map_err(|e| e.to_string())?;
 				s.buffers = s.buffers.clamped();
+				s.timeshift.seek_step_seconds = s.timeshift.seek_step_seconds.clamp(5, 60);
 				self.settings = s;
 				self.save_settings();
 				self.apply_settings();
@@ -1405,13 +1634,38 @@ impl Core {
 			}
 			"set_station_settings" => {
 				let id = arg["id"].as_str().ok_or("id")?.to_string();
-				let s = serde_json::from_value(arg["settings"].clone()).map_err(|e| e.to_string())?;
-				self.settings.station_overrides.insert(id, s);
+				let s: StationSettings = serde_json::from_value(arg["settings"].clone()).map_err(|e| e.to_string())?;
+				if s == StationSettings::default() {
+					self.settings.station_overrides.remove(&id);
+				} else {
+					self.settings.station_overrides.insert(id, s);
+				}
 				self.save_settings();
 				self.refresh_sound();
 				Value::Null
 			}
-			"schedules" => serde_json::to_value(&self.settings.schedules).map_err(|e| e.to_string())?,
+			"schedules" => {
+				let now = unix_now();
+				let mut rows = serde_json::to_value(&self.settings.schedules).map_err(|e| e.to_string())?;
+				for (row, e) in rows.as_array_mut().into_iter().flatten().zip(&self.settings.schedules) {
+					// The one under way, else the next to come.
+					row["next"] = json!(if e.is_due(now) { e.occurrence_at(now) } else { e.next_after(now) });
+				}
+				rows
+			}
+			"schedule_set" => {
+				let e: ScheduledRecording = serde_json::from_value(arg).map_err(|e| e.to_string())?;
+				*self.settings.schedules.iter_mut().find(|old| old.id == e.id).ok_or("no such schedule")? = e;
+				self.save_settings();
+				Value::Null
+			}
+			// The stations to choose from when a schedule is edited.
+			"schedule_stations" => {
+				let mut seen = HashSet::new();
+				let playing = self.tuner.playing().cloned();
+				let all = playing.into_iter().chain(self.library.all_favorites()).chain(self.library.recent.clone());
+				json!(all.filter(|s| seen.insert(s.id.clone())).collect::<Vec<_>>())
+			}
 			"schedule_add" => {
 				let mut e: ScheduledRecording = serde_json::from_value(arg).map_err(|e| e.to_string())?;
 				e.id = uuid_like();
@@ -1444,16 +1698,46 @@ fn say(out: &mut Vec<Value>, text: String) {
 	out.push(json!({ "k": "say", "text": text }));
 }
 
+/// Said even when the app is not on screen.
+fn warn(out: &mut Vec<Value>, text: &str) {
+	out.push(json!({ "k": "warn", "text": text }));
+}
+
 /// A file was written: said, and Android's media index learns of it.
 fn saved_event(out: &mut Vec<Value>, text: &str) {
 	let path = text.split_once(": ").map(|(_, p)| p.to_string());
 	out.push(json!({ "k": "saved", "text": text, "paths": path.into_iter().collect::<Vec<_>>() }));
 }
 
-fn sort_of(v: &Value) -> Sort {
-	match v.as_u64().and_then(|i| SORTS.get(i as usize)) {
-		Some(&field) => Sort { field, reverse: !matches!(field, SortField::Name | SortField::Country | SortField::Language) },
+/// `{"sort": index in SortField::ALL, "reverse": true}`. Names go from A to Z and numbers and
+/// dates from the top; `reverse` turns that around.
+fn sort_of(arg: &Value) -> Sort {
+	use SortField::*;
+	let sort = match arg["sort"].as_u64().and_then(|i| SortField::ALL.get(i as usize)) {
+		Some(&field) => Sort {
+			field,
+			reverse: matches!(
+				field,
+				Votes | ClickCount | ClickTrend | Bitrate | LastCheckOk | LastCheckTime | ClickTimestamp | ChangeTimestamp
+			),
+		},
 		None => Sort::default(),
+	};
+	Sort { reverse: sort.reverse != arg["reverse"].as_bool().unwrap_or_default(), ..sort }
+}
+
+/// Puts a level's folders in the user's order. Folders it does not name follow in the source's
+/// order, and every other row keeps its place.
+fn order_folders(nodes: &mut [Node], want: Option<&Vec<String>>) {
+	let Some(want) = want else { return };
+	let slots: Vec<usize> = (0..nodes.len()).filter(|&i| matches!(nodes[i], Node::Folder { .. })).collect();
+	let mut folders: Vec<Node> = slots.iter().map(|&i| nodes[i].clone()).collect();
+	folders.sort_by_key(|n| match n {
+		Node::Folder { id, .. } => want.iter().position(|w| w == id).unwrap_or(usize::MAX),
+		_ => usize::MAX,
+	});
+	for (slot, folder) in slots.into_iter().zip(folders) {
+		nodes[slot] = folder;
 	}
 }
 
@@ -1612,13 +1896,26 @@ fn receiver_json(r: &State) -> Value {
 		"signal": r.signal_label(),
 		"tunable": r.tunable,
 		"refused": r.refused,
-		"shared": r.kind == Kind::FmDx,
+		"shared": r.kind.is_shared(),
+		"code": r.pi,
+		"distance": r.distance,
+		"stereo": r.stereo.filter(|_| r.can_seek()),
+		"can_seek": r.can_seek(),
+		"bands": r.bands.iter().map(|b| &b.name).collect::<Vec<_>>(),
+		"band": r.band,
+		"programmes": r.programmes,
+		"programme": r.programme,
+		"edges": r.edges().filter(|_| !r.kind.is_shared()).map(|(low, high)| [low, high]),
+		"antennas": r.antennas,
+		"antenna": r.antenna,
+		"filters": r.filters.iter().map(|(name, on)| json!({ "name": name, "on": on })).collect::<Vec<_>>(),
+		"directory": !r.kind.is_shared() && r.low_hz < SHORTWAVE_END,
 		"savable": r.link().is_some(),
 		"mode": r.mode.map(|m| m.id),
-		"modes": r.kind.modes().iter().map(|m| json!({ "id": m.id, "name": m.label })).collect::<Vec<_>>(),
+		"modes": r.modes.iter().map(|m| json!({ "id": m.id, "name": m.label })).collect::<Vec<_>>(),
 		"steps": r.steps(),
 		"widths": r.widths().into_iter().map(width_text).collect::<Vec<_>>(),
-		"width": r.width.map(width_text),
+		"width": r.chosen_width().map(width_text),
 		"squelches": if r.kind == Kind::OpenWebRx { SQUELCH.step_by(5).collect() } else { Vec::new() },
 		"squelch": r.squelch,
 		"decoders": r.decoders.iter().map(|d| json!({ "id": d.id, "name": d.label })).collect::<Vec<_>>(),
@@ -1658,9 +1955,21 @@ mod tests {
 	fn durations_and_sorts() {
 		assert_eq!(fmt_dur(200.0), "3:20");
 		assert_eq!(fmt_dur(3753.0), "1:02:33");
-		assert_eq!(sort_of(&json!(1)).field, SortField::Name);
-		assert!(!sort_of(&json!(1)).reverse);
-		assert_eq!(sort_of(&Value::Null), Sort::default());
+		assert_eq!(sort_of(&json!({ "sort": 1 })), Sort { field: SortField::Name, reverse: false });
+		assert_eq!(sort_of(&json!({ "sort": 1, "reverse": true })), Sort { field: SortField::Name, reverse: true });
+		assert_eq!(sort_of(&json!({ "sort": 2 })), Sort { field: SortField::Votes, reverse: true });
+		assert_eq!(sort_of(&json!({ "sort": -1 })), Sort::default());
+	}
+
+	#[test]
+	fn folders_follow_the_users_order_and_other_rows_stay() {
+		let folder = |id: &str| Node::Folder { id: id.into(), name: id.into() };
+		let more = || Node::LoadMore { id: "m".into() };
+		let mut nodes = vec![folder("a"), more(), folder("b"), folder("c")];
+		order_folders(&mut nodes, None);
+		assert_eq!(nodes[0], folder("a"));
+		order_folders(&mut nodes, Some(&vec!["c".into(), "gone".into(), "a".into()]));
+		assert_eq!(nodes, [folder("c"), more(), folder("a"), folder("b")]);
 	}
 
 	#[test]

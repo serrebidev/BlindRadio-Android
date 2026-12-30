@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -48,8 +49,10 @@ object Engine {
         private set
     var line = ""
         private set
-    /** A recording runs with nothing playing (a schedule): the service stays up for it. */
+    /** A recording runs with nothing playing, or the sleep timer is about to close the app: the service stays up for it. */
     var busy = false
+        private set
+    var recording = false
         private set
 
     /** The settings as last saved, for the screen's own choices (announce actions, dial). */
@@ -106,7 +109,12 @@ object Engine {
     private fun tick() {
         polling = false
         val r = call("poll") as JSONObject
-        r.getJSONArray("events").objects().forEach { listener?.invoke(it) }
+        val ctx = app
+        r.getJSONArray("events").objects().forEach {
+            // What must be heard with the app off screen too: TalkBack reads a toast.
+            if (it.getString("k") == "warn" && !visible && ctx != null) Toast.makeText(ctx, it.getString("text"), Toast.LENGTH_LONG).show()
+            else listener?.invoke(it)
+        }
         val now = r.optJSONObject("playing")
         val newLine = r.getString("line")
         val newBusy = r.optBoolean("busy")
@@ -116,7 +124,7 @@ object Engine {
         playing = now
         line = newLine
         busy = newBusy
-        val ctx = app
+        recording = r.optBoolean("recording")
         if (ctx != null && (now != null || newBusy) && !wasUp) {
             try {
                 ctx.startForegroundService(Intent(ctx, PlaybackService::class.java))

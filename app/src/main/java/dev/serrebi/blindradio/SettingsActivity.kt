@@ -6,9 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
@@ -57,7 +57,7 @@ class SettingsActivity : Activity() {
 
     /** Spoken by TalkBack: the same words again still change the text. */
     private fun say(text: String) {
-        message.text = if (message.text.toString() == text) "$text " else text
+        message.speak(text)
     }
 
     /** Takes the engine's messages while a check runs here; the main screen takes them back on return. */
@@ -69,7 +69,9 @@ class SettingsActivity : Activity() {
 
     private fun onEvent(e: JSONObject) {
         when (e.getString("k")) {
-            "say" -> say(e.getString("text"))
+            "say", "warn" -> say(e.getString("text"))
+            // The sleep timer.
+            "close" -> finishAffinity()
             "librefm" -> {
                 val scrob = s.getJSONObject("scrobble")
                 scrob.put("librefm_user", e.getString("name"))
@@ -166,10 +168,12 @@ class SettingsActivity : Activity() {
         f.num(R.string.hls_behind, "buffers.hls_segments_behind", 1, 10)
         f.flag(R.string.timeshift, "timeshift.enabled")
         f.num(R.string.timeshift_minutes, "timeshift.minutes", 1, 240)
-        f.num(R.string.seek_step, "timeshift.seek_step_seconds", 1, 600)
+        f.num(R.string.seek_step, "timeshift.seek_step_seconds", 5, 60)
         f.flag(R.string.keep_pitch, "keep_pitch")
         f.flag(R.string.encoded_ring, "timeshift.encoded_ring")
         f.num(R.string.encoded_mb, "timeshift.max_mb", 0, 2000)
+        f.pick(R.string.sleep_action, "sleep_action", listOf("stop", "close"),
+            listOf(getString(R.string.sleep_stops), getString(R.string.sleep_closes)))
 
         f.heading(getString(R.string.recording))
         f.pick(R.string.record_format, "recording.format", listOf("original", "mp3", "wav", "flac"),
@@ -210,7 +214,7 @@ class SettingsActivity : Activity() {
             Engine.call("librefm_login", JSONObject().put("user", user).put("password", password))
         }
         // Check and sign-in results, read out here beside the buttons.
-        message = f.para("").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        message = f.said("")
         // A blank user name signs out.
         saves += {
             if (libreUser.text.toString().isBlank()) {
@@ -219,12 +223,19 @@ class SettingsActivity : Activity() {
             }
         }
 
-        f.heading(getString(R.string.sources))
         val off = s.optJSONArray("disabled_sources")?.strings()?.toMutableSet() ?: mutableSetOf()
-        for (d in (Engine.call("directories") as JSONArray).objects()) {
-            val id = d.getString("id")
-            val c = f.check(d.getString("name"), id !in off)
-            saves += { if (c.isChecked) off -= id else off += id }
+        val (networks, directories) = (Engine.call("directories") as JSONArray).objects().partition { it.optBoolean("network") }
+        for ((title, rows) in listOf(R.string.sources to directories, R.string.networks to networks)) {
+            f.heading(getString(title))
+            val checks = ArrayList<CheckBox>()
+            f.button(getString(R.string.all_on)) { checks.forEach { it.isChecked = true }; Toast.makeText(this, R.string.all_now_on, Toast.LENGTH_SHORT).show() }
+            f.button(getString(R.string.all_off)) { checks.forEach { it.isChecked = false }; Toast.makeText(this, R.string.all_now_off, Toast.LENGTH_SHORT).show() }
+            for (d in rows) {
+                val id = d.getString("id")
+                val c = f.check(d.getString("name"), id !in off)
+                checks += c
+                saves += { if (c.isChecked) off -= id else off += id }
+            }
         }
         saves += { s.put("disabled_sources", JSONArray(off.sorted())) }
 

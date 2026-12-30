@@ -40,7 +40,6 @@
     <string name="already_there">Already in %s</string>
     <string name="already_there_plain">Already there</string>
     <string name="history">Song history</string>
-    <string name="history_of">Songs on %s</string>
     <string name="no_history">No song history for this station</string>
     <string name="open_homepage">Open homepage</string>
     <string name="no_browser">No web browser to open it</string>
@@ -70,7 +69,7 @@
     <string name="left">Left only</string>
     <string name="right">Right only</string>
     <string name="recognize">Recognize songs</string>
-    <string name="title_delay">Song title delay, seconds (minus = earlier)</string>
+    <string name="title_delay">Song title delay, -30 to 30 seconds (minus = earlier)</string>
     <string name="make_main">Show this list on the main screen</string>
     <string name="rename">Rename</string>
     <string name="new_folder">New folder</string>
@@ -305,4 +304,54 @@
     <string name="update_directory_folders">Update directory folders</string>
     <string name="put_here">Put in %s</string>
     <string name="folder_more">%s, folder</string>
+
+    <string name="open_address">Play an address without saving…</string>
+    <string name="add_where">Add to: %s</string>
+    <string name="custom_stations">Custom Stations</string>
+    <string name="name_from_station">Get the name from the station</string>
+    <string name="name_looking">Looking up the name</string>
+    <string name="name_not_found">No name found</string>
+    <string name="add_all_to_list">Add all stations to a list…</string>
+    <string name="added_n_to">Added %1$s to %2$s</string>
+    <string name="station_timeshift">Time-shift minutes for this station (1 to 240, blank = the global setting)</string>
+    <string name="edit_schedule">Edit schedule</string>
+    <string name="schedule_station">Station: %s</string>
+    <string name="schedule_station_pick">Station</string>
+    <string name="schedule_start">Start: %s</string>
+    <string name="save_next_song">Save the next song</string>
+    <string name="reverse_order">Reverse order</string>
+    <string name="sleep_action">When the sleep timer ends</string>
+    <string name="sleep_stops">Stop playing</string>
+    <string name="sleep_closes">Stop and close BlindRadio</string>
+    <string name="networks">Networks</string>
+    <string name="all_on">Turn all on</string>
+    <string name="all_off">Turn all off</string>
+    <string name="all_now_on">All on</string>
+    <string name="all_now_off">All off</string>
+    <string name="none_picked">Not chosen</string>
+    <string name="receiver_band">Band</string>
+    <string name="receiver_band_shared">Band, changes it for everyone on this radio</string>
+    <string name="changing_band">Changing band</string>
+    <string name="receiver_programme">Program</string>
+    <string name="receiver_antenna">Antenna for everyone listening</string>
+    <string name="tuner_filters">Tuner filters for everyone listening</string>
+    <string name="seek_up">Seek up</string>
+    <string name="seek_down">Seek down</string>
+    <string name="more_controls">More controls</string>
+    <string name="fewer_controls">Fewer controls</string>
+    <string name="filter_cuts">Low and high cut</string>
+    <string name="filter_edges">Filter %1$s to %2$s Hz</string>
+    <string name="low_cut">Low cut in Hz from the frequency</string>
+    <string name="high_cut">High cut in Hz from the frequency</string>
+    <string name="band_line">Band %s</string>
+    <string name="station_line">Station %s</string>
+    <string name="code_line">Station code %s</string>
+    <string name="distance_line">Transmitter distance %s km</string>
+    <string name="frequency_directory">Frequency directory…</string>
+    <string name="directory_text">Station, language, country or frequency, blank for all</string>
+    <string name="directory_now">Only what is on now</string>
+    <string name="directory_loading">Loading schedules</string>
+    <string name="directory_none">Nothing found</string>
+    <string name="directory_first">First %1$d of %2$d found, from EiBi</string>
+    <string name="directory_found">%d found, from EiBi</string>
 </resources>

@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.3.43
+
+This release brings the Android app to the same features and version as BlindRadio for desktop.
+
+Radio receivers:
+
+- Many more radio receivers you can tune yourself. Radio Receivers has folders by what you want to hear: FM Radio, FM Radio You Can Tune, AM and Shortwave, Digital Radio (DAB), and Aircraft, Marine and Two-Way. Each is sorted by country. SpyServers and about 80 UberSDR receivers are new.
+- Receivers open much faster, and a country no longer waits for receivers that do not answer.
+- Frequency directory in Tune receiver tells you what to listen to on shortwave. Type a station, a country, a language or a frequency, or go through what is on now. A pick tunes the receiver to it, in the right mode. The schedules are from EiBi.
+- Seek up and Seek down in Tune receiver find the next FM station.
+- Tune receiver has the bands of an OpenWebRX receiver and the programs of digital radio.
+- Low and high cut move one side of the filter and keep the other. FM-DX receivers have antenna and tuner filters, where the owner lets listeners change them.
+- Tune receiver is shorter: the filters, squelch, decoder and mono are behind More controls. The details also say the band, the station code, how far away the transmitter is, and stereo or mono.
+- When you go from one KiwiSDR or UberSDR to another, the frequency stays the same.
+- Station details have a receiver's antenna, equipment and what its owner says about it.
+
+Playing and recording:
+
+- A recording goes on in the background when you play another station. Before, it ended.
+- Scheduled recordings can be edited, and each row says its next start. Deleting one while it records ends the recording.
+- After its first recording, a daily or weekly schedule no longer wakes the phone again and again until the next one.
+- The sleep timer can close BlindRadio: Settings, Playback, When the sleep timer ends. You hear a warning 15 seconds before. While something records, BlindRadio stays open.
+- You hear it when a recording cannot be written, when the recorded station is lost, and when song recognition fails, for example because AudD refuses your token.
+- Save the next song is new in Menu, Recording.
+- Song recognition finds every song. With the choice to skip stations that send titles, it stopped after the first one. This uses more of your AudD allowance.
+- Song history lists what you heard since you tuned in when a station publishes nothing. Pick a song to copy it.
+
+Stations and lists:
+
+- Lists has Play an address without saving.
+- Add station by address asks where to put the station. Add station and Edit station can get the name from the station. An address with a mistake is refused, and what you typed stays.
+- Editing a station also updates it in scheduled recordings and in what Play starts next.
+- A station can have its own time-shift minutes, scrobbling, and equalizer preset you saved.
+- Add all stations to a list copies every station of a list or folder into another one.
+- Export as playlist file is now also for one station and for a folder in Browse. Play random station is in every station's actions.
+- Folders in Browse can be moved up and down.
+- Search and Browse have 19 sorts, up from 9, and Reverse order.
+- Settings can turn off single networks, and turn all directories or networks on or off at once.
+- Your stations and settings are safer when their files cannot be read or are in use at start.
+
 ## 0.3.40
 
 - Stations that open with an ad keep playing after it. On some, such as Shine 128 from Olivet, the sound stopped when the ad ended.

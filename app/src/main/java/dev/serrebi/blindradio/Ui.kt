@@ -50,6 +50,26 @@ fun Activity.askText(title: String, label: String, start: String = "", type: Int
     field.requestFocus()
 }
 
+/** A form whose button runs [done]. What the engine refuses is said, and the form stays with what was typed. */
+fun Activity.askForm(title: String, form: Form, ok: Int, done: () -> Unit) {
+    val said = form.said("")
+    val d = AlertDialog.Builder(this).setTitle(title).setView(form.scroll)
+        .setPositiveButton(ok, null).setNegativeButton(R.string.cancel, null).show()
+    d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        try { done(); d.dismiss() } catch (e: EngineError) { said.speak(e.message ?: "") }
+    }
+}
+
+/** A button that says its value and offers the others; the reply is where it is at. */
+fun Activity.choice(form: Form, title: String, labels: List<String>, start: Int): () -> Int {
+    var at = start.coerceAtLeast(0)
+    form.button("$title: ${labels[at]}") { b -> choose(title, labels, at) { at = it; b.text = "$title: ${labels[it]}" } }
+    return { at }
+}
+
+/** For a live region: the same words again still change the text, so they are spoken. */
+fun TextView.speak(words: String) { text = if (text.toString() == words) "$words " else words }
+
 fun Activity.showText(title: String, text: String) {
     AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton(R.string.close, null).show()
 }
@@ -70,12 +90,13 @@ class Form(private val ctx: Context) {
 
     private fun add(v: View) = box.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-    fun heading(text: String) = add(TextView(ctx).apply {
+    fun heading(text: String): TextView = TextView(ctx).apply {
         this.text = text
         textSize = 20f
         isAccessibilityHeading = true
         setPadding(0, ctx.dp(12), 0, ctx.dp(4))
-    })
+        add(this)
+    }
 
     fun check(label: String, on: Boolean): CheckBox = CheckBox(ctx).apply {
         text = label
@@ -100,6 +121,9 @@ class Form(private val ctx: Context) {
     fun number(label: String, start: Int) = text(label, start.toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED)
 
     fun para(text: String): TextView = TextView(ctx).apply { this.text = text; add(this) }
+
+    /** A line that TalkBack speaks each time it changes. */
+    fun said(text: String) = para(text).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
 
     fun button(label: String, onClick: (Button) -> Unit): Button = Button(ctx).apply {
         text = label

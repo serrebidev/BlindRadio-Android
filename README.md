@@ -42,17 +42,22 @@ A station's actions:
 - Add to list: any of your lists or their folders, picked as a tree: a list first, then a
   folder inside it. Each level offers Put in this place first
 - Station details: genre, country, format, what is playing, address
-- Song history: what the station played lately
+- Song history: what the station played lately, or for a station that publishes no list, what you heard
+  since you tuned in. Pick a song to copy it
 - Open homepage, Copy stream address
-- Edit station (name, address, info), for stations in your lists
-- Station sound: this station's own equalizer, audio channels, song title delay, song recognition,
+- Edit station (name, address, info), for stations in your lists. Get the name from the station fills in
+  the name. Scheduled recordings of the station follow the change
+- Station sound: this station's own equalizer (your saved presets too), audio channels, song recognition,
+  scrobbling, time-shift minutes, song title delay,
   and Hide song titles from this station, for a station whose title changes too often to be useful
 - Schedule recording or alarm
+- Export as playlist file, Play random station from the same list
 - Copy, Cut, Paste here, Move up, Move down, Delete (in your lists)
 
 A folder's actions: Open, New folder, Paste into this folder, Copy folder, Cut
 folder, Paste folder into this folder, Rename, Move up, Move down, Delete, Export
-as playlist file, Export as folder of playlists. This list (in Menu) has Paste folder here too. In All Lists each list is a row with
+as playlist file, Export as folder of playlists, and Add all stations to a list, which copies every station
+under it, without the folders, into a list or folder you pick. This list (in Menu) has Paste folder here too. In All Lists each list is a row with
 Show this list on the main screen, Rename, Move up, Move down, Delete and Export.
 A list or folder filed from a directory also has Update from directory: it reads the
 directory folder again. New stations arrive in the same subfolders and a station whose
@@ -61,6 +66,8 @@ This list (in Menu) has Update directory folders, for every such folder at once.
 
 A Browse folder's actions: Open, and Add folder to list, which files the whole folder with
 its subfolders in a list or folder you pick, linked to its directory for Update from directory.
+Export as playlist file saves what is in it, up to 5,000 stations. Move up and Move down put the folders of a
+level in the order you like, and BlindRadio keeps it.
 
 The now-playing line at the top is a control too. Double tap it to pause or play.
 When you tune in, titles sent by the station appear once audio starts.
@@ -72,8 +79,9 @@ Record, Song history, and Say what is playing. Changing the volume while muted u
 
 - Lists: pick which list the main screen shows (Favorites, Recent, All Lists,
   SerrebiRadio, Custom Stations, your own lists). Also New list, Add station by
-  address, Detect streams on a web page, including relative stream paths in player scripts.
-  Both start with the address on the clipboard when it holds one whole web address.
+  address, Play an address without saving, Detect streams on a web page, including relative stream paths in player scripts.
+  Add station by address files the station where you choose, and can get its name from the station.
+  They start with the address on the clipboard when it holds one whole web address.
   Detection follows a site's Listen Live links and pop-up players, and reads Triton
   (player.listenlive.co) and SecureNet players, used by many North American stations.
   Global Player, RadioPlay and Radio.co pages are read too. When a page shows no stream, stations in
@@ -98,7 +106,7 @@ Record, Song history, and Say what is playing. Changing the volume while muted u
 - Browse: Radio Browser, TuneIn, iHeartRadio, SHOUTcast, Icecast, Live365 and the
   rest, folder by folder. Locus Sonus Soundmap carries live environmental audio.
   Credit [Locus Sonus Vitae](https://locusonus.org/) if you reuse its sounds.
-  Menu, Sort changes a directory's order. Networks is sorted
+  Menu, Sort changes a directory's order, with Reverse order to turn it around. Networks is sorted
   by language: Chinese (RTHK), English, Estonian (ERR), French (Radio France, Radio-Canada), Japanese
   (J1 Radio), Polish (with Polska from rstreams.ovh, the licensed Polish
   stations on air), Romanian (Radio România), Russian (Radio Record), Spanish (RNE) and Swedish (Sveriges Radio). Radio Receivers is described below. Polska keeps its copy and downloads
@@ -114,34 +122,57 @@ app; the notification, a headset button or the TV remote's media keys control it
 
 ## Radio receivers
 
-Browse, Radio Receivers lists radios that people have connected to the web. FM Radio
-(FM-DX) has FM tuners by country; some also receive long wave, medium wave and shortwave.
-Shortwave (KiwiSDR) covers long wave, medium wave and shortwave. Many Bands (OpenWebRX) covers
-whatever its owner set up. Play one like any station, or add one by the address of its page.
+Browse, Radio Receivers lists radios that people have connected to the web, in folders by what you
+want to hear, each sorted by country:
 
-While one plays, Menu, Tune receiver (also an action of the now-playing line) has Tune up,
-Tune down, the step, a box for a frequency, and the mode. The box is in kHz on shortwave and in
-MHz on FM and above. Add frequency to Favorites saves a KiwiSDR or OpenWebRX receiver where it is tuned.
+- FM Radio: every FM receiver. FM Radio You Can Tune: only those whose owner lets you change the frequency.
+- AM and Shortwave: long wave, medium wave and shortwave.
+- Digital Radio (DAB).
+- Aircraft, Marine and Two-Way: VHF and UHF.
 
-- Filter width (KiwiSDR and OpenWebRX): how much of the band you hear. Narrow it to cut out a
-  station next to yours. Automatic is the mode's own width, and a new mode goes back to it.
+Play one like any station, or add one by the address of its page. A SpyServer has an address that
+starts with sdr://.
+
+While one plays, Menu, Tune receiver (also an action of the now-playing line) has these controls.
+Each shows only where the receiver has it.
+
+- Band: the bands the owner set up, such as FM or shortwave. Another band moves the radio for
+  everyone on it.
+- Program: the stations inside a digital radio channel.
+- Seek up and Seek down: the next FM station. Press again to stop.
+- Tune up, Tune down, the step, and a box for a frequency. The box is in kHz on shortwave and in MHz
+  on FM and above.
+- Mode: see below.
+- Frequency directory: what is on shortwave, medium wave and long wave, from the EiBi schedules. Type a
+  station, a language, a country or a frequency, or leave it blank for everything. Pick a
+  result to tune there in the right mode. Only what is on now is on at first.
+- Add frequency to Favorites: saves the receiver where it is tuned. FM-DX receivers and SpyServers do not have it.
+
+More controls opens the rest:
+
+- Filter width: how much of the band you hear. Narrow it to cut out a station next to yours.
+  Automatic is the mode's own width, and a new mode goes back to it.
+- Low and high cut: the two sides of the filter, in Hz from the frequency, so you can move one and keep the other.
+- Antenna and Tuner filters (FM-DX): these change the sound for everyone listening.
 - Squelch (OpenWebRX): silence while the signal is weaker than the level you pick. A level
   nearer zero needs a stronger signal.
 - Text decoder (OpenWebRX): turns Morse code, RTTY and PSK into text, at the end of the window.
   The list has the decoders this receiver offers. Tone to decode is the pitch of the signal you
   want, 1000 Hz at first. A weak signal gives wrong letters.
-- Force mono for everyone listening (FM-DX, where the receiver has it): less hiss on a weak
-  station. It changes the sound for all its listeners.
+- Force mono for everyone listening (FM-DX): less hiss on a weak station.
+
+The end of the window says the frequency, band, station, station code, how far away the transmitter
+is, stereo or mono, signal, other listeners and range, as far as the receiver knows them.
 
 Which mode to use: AM for broadcast stations on long wave, medium wave and shortwave, and for
-aircraft. Synchronous AM (KiwiSDR) is steadier when the signal fades. USB for amateur radio on
+aircraft. Synchronous AM is steadier when the signal fades. USB for amateur radio on
 14 MHz and up, and for ships. LSB for amateur radio below 10 MHz. CW for Morse code. Narrowband FM
 for two-way radio, mostly above 30 MHz. Wide FM for FM broadcast stations. If a voice sounds like a
 duck, change between USB and LSB.
 
-An FM-DX receiver is one radio shared by everyone listening to it, so tuning it changes what
-they all hear. Tune receiver says how many others are listening, and where the receiver went
-when somebody else tunes it. BlindRadio never tunes one unless you ask. On KiwiSDR you tune only for
+An FM-DX receiver or a SpyServer is one radio shared by everyone listening to it, so tuning it changes what
+they all hear. Tune receiver says how many others are listening, where the receiver tells, and where it went
+when somebody else tunes it. BlindRadio never tunes one unless you ask. On KiwiSDR and UberSDR you tune only for
 yourself. Receivers have few places, and some owners limit how long you can listen.
 
 ## Folders of playlists
@@ -163,12 +194,15 @@ folders. Export as playlist file keeps folders too.
   catches up on a program you went back in, then plays live at normal speed;
   slower falls behind live.
 - Recording: Record or Stop recording, Pause recording, Record songs as separate
-  files, Save the whole buffer, Save this song, Save the previous song, Save every
+  files, Save the whole buffer, Save this song, Save the previous song, Save the next song, Save every
   song in the buffer, and Where are my recordings. Recordings go to Music/BlindRadio
   (on Android 10, the app's own Music folder), where file and music apps find them.
+  A recording goes on in the background when you play another station: the now-playing line says which
+  station is recording, and Stop recording ends it. Stop ends the recording only when the station you hear
+  is the one recording.
 - Sound: Volume (a slider TalkBack moves with swipes up and down), Mute, the
   Equalizer (presets, ten bands, and presets of your own to save, apply and delete), Audio channels (stereo, mono, left, right),
-  and the Sleep timer.
+  and the Sleep timer. Settings, Playback has what happens when it ends.
 - **Flat playlist view** and **Grouped playlist view** are in **This list** at
   a playlist's top level. Each playlist remembers its view. Flat view uses the
   original file order, then lists other stations in library order. To recover
@@ -179,7 +213,8 @@ folders. Export as playlist file keeps folders too.
 - This list: Filter this list, Go to the playing station, Play random station, New folder, Paste here,
   New list, Import playlist file, Import folder of playlists, Export as playlist
   file, Export as folder of playlists.
-- Scheduled recordings: each one a row; its actions turn it on or off or delete it.
+- Scheduled recordings: each one a row; its actions turn it on or off, edit it or delete it.
+  The row says the next start. Deleting one while it records ends the recording.
   Schedule new ones from a station's actions. A schedule starts BlindRadio by itself
   at its time, records in the background without interrupting what you hear, and
   stops when its time is up. An alarm plays the station instead.
@@ -208,8 +243,10 @@ read your station names and addresses, along with any password inside an address
 Playback: FM sound between stations; Audio channels; Start buffer; Refill limit
 after dropouts; HLS segments behind live; Time-shift buffer on or off, its
 minutes (5 by default on Android: each minute holds about 11 MB of memory),
-the seek step, and Speed keeps the pitch (off is tape speed, pitch follows speed). Or keep the buffer as the station sends it: hours of audio in a
-size you set (200 MB by default).
+the seek step (5 to 60 seconds), and Speed keeps the pitch (off is tape speed, pitch follows speed). Or keep the buffer as the station sends it: hours of audio in a
+size you set (200 MB by default). When the sleep timer ends is Stop playing, or Stop and close
+BlindRadio: you hear a warning 15 seconds before it closes, and Sleep timer, Off cancels. BlindRadio
+does not close while something records.
 
 Recording: format (as the station sends it, MP3, WAV, FLAC), MP3 bitrate and
 variable bitrate, Record songs as separate files, and the recordings folder.
@@ -222,7 +259,8 @@ to the part before /1/. Check ListenBrainz says whose token it is, or why it was
 refused. Libre.fm: type your user name and password, then Sign in to Libre.fm.
 Only the sign-in is kept, never the password. Clear the user name to sign out.
 
-Directories: turn any directory off; it leaves Browse and Search.
+Directories and Networks: turn any of them off, and it leaves Browse and Search. Turn all on and Turn
+all off change a whole group at once.
 
 ## Keys
 
