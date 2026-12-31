@@ -1312,6 +1312,7 @@ class MainActivity : Activity() {
         out += getString(R.string.slower) to { speedBy(-0.01) }
         out += getString(R.string.mute) to { act(getString(if (Engine.call("mute") == true) R.string.muted else R.string.unmuted)) }
         out += getString(if (Engine.recording) R.string.stop_recording else R.string.record) to { Engine.run("record") }
+        if (p != null) out += getString(R.string.playing_details) to { showDetails(p) }
         if (p != null) out += getString(R.string.history) to { Engine.call("history", p); Engine.schedule() }
         out += getString(R.string.say_playing) to { say(Engine.line.ifEmpty { getString(R.string.stopped) }) }
         return out

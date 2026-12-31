@@ -17,6 +17,7 @@
     <string name="add_favorite">Add to Favorites</string>
     <string name="remove_favorite">Remove from Favorites</string>
     <string name="details">Station details</string>
+    <string name="playing_details">Playing station details</string>
     <string name="delete">Delete</string>
     <string name="added_favorite">Added to Favorites</string>
     <string name="removed_favorite">Removed from Favorites</string>

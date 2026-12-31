@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.46
+
+- New: Playing station details tells you about the station you hear, with its address, also when it is not on the screen. It is in Menu, Player, and in the actions of the now-playing line.
+
 ## 0.3.45
 
 - New: Receiver chat in Tune receiver. Where a receiver has a chat, you can read what its listeners write and answer them. FM-DX, OpenWebRX and UberSDR receivers can have one. The button is there only where the owner has turned it on.
