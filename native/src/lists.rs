@@ -44,6 +44,13 @@ fn dest(p: &Place) -> Option<StationDest> {
 	}
 }
 
+fn rows_under(list: &str, path: &[usize], stations: &[Station], folders: &[Folder], rows: &mut Vec<Value>) {
+	rows.extend(stations.iter().enumerate().map(|(i, s)| json!({ "t": "station", "s": s, "i": i, "place": place_json(list, path) })));
+	for (i, f) in folders.iter().enumerate() {
+		rows_under(list, &[path, &[i]].concat(), &f.stations, &f.folders, rows);
+	}
+}
+
 /// A typed or pasted stream address. Copies from web pages carry quotes and invisible characters
 /// around it; `sdr://` is a SpyServer.
 pub(crate) fn stream_url(text: &str) -> Result<String, String> {
@@ -147,6 +154,18 @@ impl Core {
 		let mut rows: Vec<Value> = stations.iter().enumerate().map(|(i, s)| json!({ "t": "station", "s": s, "i": i })).collect();
 		rows.extend(folders);
 		Ok(json!({ "title": title, "rows": rows }))
+	}
+
+	/// Every station of a place and its folders as rows of `level`, each with where it is.
+	fn stations_under(&self, p: &Place) -> Result<Vec<Value>, String> {
+		if p.list == ALL {
+			let lists = self.library.collections.iter().map(|c| self.stations_under(&Place { list: c.id.clone(), path: Vec::new() }));
+			return Ok(lists.collect::<Result<Vec<_>, _>>()?.concat());
+		}
+		let (_, stations, folders) = self.tree_under(p)?;
+		let mut rows = Vec::new();
+		rows_under(&p.list, &p.path, &stations, &folders, &mut rows);
+		Ok(rows)
 	}
 
 	fn stations_mut(&mut self, p: &Place) -> Option<&mut Vec<Station>> {
@@ -286,6 +305,7 @@ impl Core {
 				}
 			}
 			"level" => self.level(&Place::of(&arg)?)?,
+			"stations_under" => Value::Array(self.stations_under(&Place::of(&arg)?)?),
 			"is_fav" => json!(self.library.is_favorite_station(&station(&arg)?)),
 			"in_library" => json!(self.library.holds_station(&station(&arg)?.id)),
 			"fav" => {
@@ -597,6 +617,17 @@ impl Core {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn rows_of_folders_say_where_each_station_is() {
+		let st = |id: &str| -> Station { serde_json::from_value(json!({ "id": id, "name": id, "url": "http://a", "source": "Custom" })).unwrap() };
+		let late = Folder { name: "Late".into(), stations: vec![st("c")], ..Folder::default() };
+		let jazz = Folder { name: "Jazz".into(), stations: vec![st("b")], folders: vec![late], ..Folder::default() };
+		let mut rows = Vec::new();
+		rows_under("my", &[2], &[st("a")], &[Folder::default(), jazz], &mut rows);
+		let places: Vec<_> = rows.iter().map(|r| (r["s"]["id"].as_str().unwrap(), r["place"]["path"].to_string(), r["i"].as_u64())).collect();
+		assert_eq!(places, [("a", "[2]".into(), Some(0)), ("b", "[2,1]".into(), Some(0)), ("c", "[2,1,0]".into(), Some(0))]);
+	}
 
 	#[test]
 	fn a_folder_pasted_where_it_is_is_told_apart() {

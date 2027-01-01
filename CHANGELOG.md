@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.49
+
+This release brings the Android app to the same features and version as BlindRadio for desktop.
+
+- Seek up and Seek down in Tune receiver are there for every receiver but digital radio: now also KiwiSDR, UberSDR, and OpenWebRX and FM-DX on AM, shortwave and narrow FM. There they go by signal strength, so a seek can stop on noise or pass a weak station.
+- A seek stops on the next station and says its frequency. Before, it often went past stations. It now stops as soon as the receiver hears stereo or reads RDS. At the end of the band it says so.
+- New: Find the best spot in Tune receiver tries a little to each side of the station you hear and stays where it is strongest, on FM, AM and shortwave. Press it again to stop and go back. Tune to this frequency does the same when you typed nothing new.
+- New: Add frequency to a list in Tune receiver saves the receiver, on the frequency it is on, in any of your lists or folders.
+- New: Copy stream address in Tune receiver copies an address that opens the receiver on that frequency.
+- Add frequency to Favorites now works for FM-DX receivers and SpyServers too. A saved FM-DX receiver goes to its frequency when nobody else is listening. With others on it, it stays where they have it.
+- New under Networks: Italian, German, Dutch, Danish, Norwegian, Finnish, Portuguese and Czech, 66 networks with 614 stations in all. Among them RAI, Radio 105 and RTL 102.5; the ARD broadcasters, Deutschlandfunk, ORF and SRF; NPO, VRT and Qmusic; DR, NRK, Yle, RTP and Český rozhlas. French also has RTS.
+- Filter this list finds stations in the folders of a list too. Before, it looked only at the rows on screen.
+- Go to the playing station opens the folder the station is in. Before, it said the station was not in the list.
+- Tune receiver shows the signal, stereo and station of an FM-DX receiver as they change, not every three seconds.
+- Mushroom FM and Mushroom Escape use their new address.
+
 ## 0.3.46
 
 - New: Playing station details tells you about the station you hear, with its address, also when it is not on the screen. It is in Menu, Player, and in the actions of the now-playing line.

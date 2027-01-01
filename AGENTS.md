@@ -31,7 +31,7 @@ Engine = `blindradio-core` from `serrebi/blindradio` main, git dep. No engine co
 - Receiver chat: core `receiver::chat`. Ops `chat`, `chat_write`, `chat_wish`; `chat` event goes to `waiting["chat"]` while a receiver window is open, else `say`. Test read only: never post on somebody's receiver.
 - Recording detaches to its own stream when the station changes (core tuner). `stop()` must not end it: check `recording_is_background()`. `Engine.recording`, never the text of `Engine.line`.
 - `warn` event = toast when app off screen. `close` event = sleep timer closes the app.
-- Tune receiver: every control = `control {}` whose label is null while the receiver lacks it. Nothing captured from the first state: bands change modes, steps, unit. Seek runs in `seek_tick` (poll).
+- Tune receiver: every control = `control {}` whose label is null while the receiver lacks it. Nothing captured from the first state: bands change modes, steps, unit. Seek and best spot run in `seek_tick` (poll), same loop as desktop `dialogs/tune.rs`. Any way to stop one = `halt()`: best spot goes back to its start.
 - Form that can be refused = `askForm`: error is said, typed text stays.
 - Recordings: Music/BlindRadio on 11+ (direct file path ok for own media), app music dir on 10. `saved` event = MediaScanner.
 - YouTube, Twitch: core `live_direct.rs` (cfg android in `live::lookup`). Nothing in this repo. Breaks = update its client version / Twitch query hash from yt-dlp `_base.py` / streamlink `twitch.py`. GPL extractors (NewPipeExtractor, rustypipe, youtubedl-android) rejected: app MIT.
@@ -40,6 +40,8 @@ Engine = `blindradio-core` from `serrebi/blindradio` main, git dep. No engine co
 - Deps never pinned (`*`). `cargo update` before release.
 
 ## Traps
+- Emulator run: `cargo ndk -t x86_64` needs `CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=<NDK>/.../libclang_rt.builtins-x86_64-android.a"`, else lame fails on `__cpu_model`. Put the `.so` in `app/src/main/jniLibs/x86_64`, `-x cargoNdk`, abiFilters not committed. Gradle needs a JDK with javac.
+- `act()`, `say()` speak in the main window. Dialog open = use its own `said.speak`.
 - fdk-aac includes AOSP `log/log.h` on `__ANDROID__`. Stub in `native/android-include`, found via `CPLUS_INCLUDE_PATH` in `native/.cargo/config.toml`.
 - sccache spawns rustc without argfile: Windows command line too long. Build with `RUSTC_WRAPPER=` (Gradle task sets it).
 - cpal device list needs `ndk_context` set, else panic. `init` does it with the app context.
@@ -55,6 +57,6 @@ Engine = `blindradio-core` from `serrebi/blindradio` main, git dep. No engine co
 - Secrets on GitHub repo: `ANDROID_DEBUG_KEYSTORE` (base64 of debug.keystore), `FORGEJO_TOKEN`. Copies in owner's SigningThings store (`android\`, `forgejo-api-token.txt`). Never commit them.
 - README = in-app Help, CHANGELOG = What's new (copied to assets at build): keep both current.
 - In-app updater picks the first `.apk` asset of releases/latest and checks `.apk.sha256`. Keep exactly one APK per release.
-- Versions follow desktop BlindRadio. versionCode only rises.
+- Version = desktop BlindRadio's, always the same number. Release there = release here too, and the other way. versionCode only rises. Feature in one app = check the other.
 - Signed with `~/.android/debug.keystore` (cert e686d194...bf10ca), same as owner's other apps. Other key = update fails on devices.
 - TV sideload updater (`C:\Users\admin\Scripts\Update-TvSideloadedApps.ps1`) job `BlindRadio` reads releases/latest.

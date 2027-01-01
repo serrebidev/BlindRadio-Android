@@ -24,7 +24,7 @@ use blindradio_core::history::{self, SessionHistory};
 use blindradio_core::import;
 use blindradio_core::library::{Folder, Library, StationDest};
 use blindradio_core::output::{DeviceEvent, MixerCmd, Output, output_devices};
-use blindradio_core::receiver::{self, chat, Change, Kind, SQUELCH, Seek, Sought, State, TONES};
+use blindradio_core::receiver::{self, chat, Change, Fine, Kind, Narrowed, SQUELCH, Seek, Sought, State, TONES};
 use blindradio_core::record::WavSave;
 use blindradio_core::schedule::{Repeat, ScheduledRecording};
 use blindradio_core::segments::{Jump, Which};
@@ -101,15 +101,46 @@ const FREQUENCY_ROWS: usize = 500;
 /// Time to cancel the sleep timer before it closes the app.
 const SLEEP_WARNING: Duration = Duration::from_secs(15);
 
-/// A seek for the next FM station, one step at a time.
+enum Search {
+	/// The next station, up (true) or down.
+	Station(Seek, bool),
+	/// The best spot of this one, with the filter as it has to be for that.
+	Spot { fine: Fine, filter: Option<Narrowed> },
+}
+
+/// A search of the band, one step at a time.
 struct Seeking {
 	url: String,
-	search: Seek,
+	search: Search,
 	asked: u64,
 	since: Instant,
 	/// How long it listens to this frequency.
 	listens: Duration,
+	/// The strongest heard here so far.
+	loudest: i32,
+	/// The receiver was there the last time it was looked at, and when that began.
+	there: Option<Instant>,
 }
+
+impl Seeking {
+	fn new(url: String, search: Search, asked: u64) -> Seeking {
+		let mut new = Seeking { url, search, asked, since: Instant::now(), listens: Duration::ZERO, loudest: i32::MIN, there: None };
+		new.measure(asked);
+		new
+	}
+
+	/// On to the next frequency.
+	fn measure(&mut self, hz: u64) {
+		let speech = matches!(&self.search, Search::Spot { fine, .. } if fine.speech);
+		(self.asked, self.since, self.loudest, self.there) = (hz, Instant::now(), i32::MIN, None);
+		self.listens = if speech { SPEECH_LISTENS } else { seek_listens() };
+	}
+}
+
+/// Where speech has to be caught between its pauses.
+const SPEECH_LISTENS: Duration = Duration::from_millis(1800);
+/// A receiver's first answer from a new frequency still has the signal of the one before.
+const SIGNAL_SETTLES: Duration = Duration::from_millis(400);
 
 /// The signal must be from the new frequency, and servers take listeners that hurry, or that keep
 /// a steady beat, for robots.
@@ -428,15 +459,12 @@ impl Core {
 	/// `{"text": "98.5"}`, `{"up": true, "by": 5000}` (no `by`: the usual step), `{"hz": 9410000}`
 	/// or `{"mode": "usb"}`, which goes with any of them.
 	fn tune_receiver(&mut self, arg: &Value) -> Result<String, String> {
-		self.seeking = None;
+		self.halt();
 		let (st, mut state) = self.receiver()?;
 		if !state.tunable {
 			return Err(format!("This receiver does not let listeners tune. {}", state.summary()));
 		}
-		let from = match &self.tuned {
-			Some((url, hz, at)) if *url == st.url && (state.waiting || at.elapsed() < TUNE_SETTLES) => *hz,
-			_ => state.hz,
-		};
+		let from = self.tuned_hz(&st, &state);
 		let hz = if let Some(text) = arg["text"].as_str() {
 			state.parse(text).ok_or_else(|| match state.other_band(text) {
 				Some(band) => format!("That frequency is in the band {}. Choose it with the Band button.", band.name),
@@ -477,7 +505,8 @@ impl Core {
 			"filter" => Change::Filter(at(&value[0])?, value[1].as_bool().unwrap_or_default()),
 			"band" => {
 				// Another band is another frequency.
-				(self.seeking, self.tuned) = (None, None);
+				self.halt();
+				self.tuned = None;
 				Change::Band(at(value)?)
 			}
 			"programme" => Change::Programme(at(value)?),
@@ -498,45 +527,112 @@ impl Core {
 		receiver::change(&st.url, change).then_some(()).ok_or_else(|| "Receiver not connected".into())
 	}
 
-	/// Seek up (true) or down (false); a second press, or null, stops it. What to say.
-	fn seek_receiver(&mut self, up: Option<bool>) -> Result<&'static str, String> {
-		let stopped = self.seeking.take().is_some();
-		let Some(up) = up.filter(|_| !stopped) else {
-			return Ok("Seek stopped");
-		};
-		let (st, state) = self.receiver()?;
-		self.seeking = Some(Seeking { url: st.url, search: Seek::new(up), asked: state.hz, since: Instant::now(), listens: seek_listens() });
-		Ok("Seeking")
+	/// Stops a search. One for the best spot goes back to where it began. What to say.
+	fn halt(&mut self) -> Option<&'static str> {
+		let Seeking { url, search, .. } = self.seeking.take()?;
+		Some(match search {
+			Search::Station(..) => "Seek stopped",
+			Search::Spot { fine, filter } => {
+				drop(filter);
+				receiver::tune(&url, fine.from(), None);
+				self.tuned = Some((url, fine.from(), Instant::now()));
+				"Tuning stopped"
+			}
+		})
 	}
 
-	/// From poll(): the next step of a seek, once the receiver has been heard where it is.
+	/// The frequency the receiver is on, or was just sent to.
+	fn tuned_hz(&self, st: &Station, state: &State) -> u64 {
+		match &self.tuned {
+			Some((url, hz, at)) if *url == st.url && (state.waiting || at.elapsed() < TUNE_SETTLES) => *hz,
+			_ => state.hz,
+		}
+	}
+
+	/// Seek up (true) or down (false), or look for the best spot of this station ("spot"). A second
+	/// press, or null, stops it. What to say, and where a stopped search went back to.
+	fn seek_receiver(&mut self, what: &Value) -> Result<Value, String> {
+		let stopped = self.halt();
+		if stopped.is_some() || what.is_null() {
+			let number = self.receiver().ok().map(|(st, r)| r.number(self.tuned_hz(&st, &r)));
+			return Ok(json!({ "text": stopped.unwrap_or("Seek stopped"), "number": number }));
+		}
+		let (st, mut state) = self.receiver()?;
+		state.hz = self.tuned_hz(&st, &state);
+		let (search, text) = match what.as_bool() {
+			Some(up) => (Search::Station(Seek::new(up), up), "Seeking".to_string()),
+			None => match Fine::new(&state) {
+				Some(fine) => (Search::Spot { fine, filter: Narrowed::new(&st.url) }, "Looking for the best spot".to_string()),
+				None => return Ok(json!({ "text": state.describe() })),
+			},
+		};
+		self.seeking = Some(Seeking::new(st.url, search, state.hz));
+		Ok(json!({ "text": text }))
+	}
+
+	/// The playing receiver on the frequency it is on now, as a station of its own.
+	fn tuned_station(&mut self) -> Result<Station, String> {
+		self.halt();
+		let (st, mut r) = self.receiver()?;
+		r.hz = self.tuned_hz(&st, &r);
+		Ok(r.saved(&st, r.link().ok_or("This receiver has no saved frequencies")?))
+	}
+
+	/// From poll(): the next step of a search, once the receiver has been heard where it is.
 	fn seek_tick(&mut self, out: &mut Vec<Value>) {
-		let Some(mut seeking) = self.seeking.take() else { return };
+		let Some(seeking) = &mut self.seeking else { return };
 		let playing = self.tuner.playing().is_some_and(|p| p.url == seeking.url);
 		let state = receiver::state(&seeking.url)
 			.filter(|r| playing && !r.refused && r.can_seek() && seeking.since.elapsed() <= SEEK_GIVES_UP);
 		let Some(mut now) = state else {
-			return out.push(json!({ "k": "seek", "text": "Seek stopped" }));
+			let (url, text) = (seeking.url.clone(), self.halt());
+			let number = receiver::state(&url).map(|r| r.number(self.tuned.as_ref().filter(|t| t.0 == url).map_or(r.hz, |t| t.1)));
+			let mut event = json!({ "k": "seek", "text": text });
+			if let Some(number) = number {
+				event["number"] = json!(number);
+			}
+			return out.push(event);
 		};
-		if now.waiting || now.hz != seeking.asked || seeking.since.elapsed() < seeking.listens {
-			self.seeking = Some(seeking);
+		if now.waiting || now.hz != seeking.asked {
 			return;
 		}
-		let (hz, found) = match seeking.search.next(&now) {
+		if seeking.there.get_or_insert_with(Instant::now).elapsed() < SIGNAL_SETTLES {
+			return;
+		}
+		let signal = now.signal.unwrap_or(i32::MIN / 2);
+		seeking.loudest = seeking.loudest.max(signal);
+		if seeking.since.elapsed() < seeking.listens {
+			return;
+		}
+		let (next, up) = match &mut seeking.search {
+			Search::Station(seek, up) => (seek.next(&now), Some(*up)),
+			Search::Spot { fine, .. } => {
+				let signal = if fine.speech { seeking.loudest } else { signal };
+				(fine.next(signal, now.is_fm() && (now.stereo == Some(true) || now.pi.is_some())), None)
+			}
+		};
+		let (hz, found) = match next {
 			Sought::Try(hz) => (hz, None),
 			Sought::Found(hz) => (hz, Some(true)),
 			Sought::Nothing(hz) => (hz, Some(false)),
 		};
 		if hz != now.hz && !receiver::tune(&seeking.url, hz, None) {
-			return out.push(json!({ "k": "seek", "text": "Seek stopped" }));
+			return out.push(json!({ "k": "seek", "text": self.halt() }));
 		}
 		self.tuned = Some((seeking.url.clone(), hz, Instant::now()));
+		let ended = up.is_some_and(|up| now.step(now.hz, None, up) == now.hz);
 		now.hz = hz;
-		let text = found.map(|found| if found { now.describe() } else { "No station found, seek again to go on".into() });
+		let text = found.map(|found| match (up, found) {
+			(Some(_), true) => now.describe(),
+			(Some(_), false) if ended => "No station found up to the end of the band".into(),
+			(Some(_), false) => "No station found, seek again to go on".into(),
+			(None, true) => format!("Best spot: {}", now.describe()),
+			(None, false) => format!("Already on the best spot: {}", now.describe()),
+		});
 		out.push(json!({ "k": "seek", "number": now.number(hz), "text": text }));
-		if found.is_none() {
-			(seeking.asked, seeking.since, seeking.listens) = (hz, Instant::now(), seek_listens());
-			self.seeking = Some(seeking);
+		match found {
+			None => seeking.measure(hz),
+			Some(_) => self.seeking = None,
 		}
 	}
 
@@ -1438,7 +1534,7 @@ impl Core {
 			}
 			// A frequency to ask somebody else for.
 			"chat_wish" => json!(self.receiver()?.1.wish(arg.as_str().unwrap_or_default()).ok_or("Enter a frequency")?),
-			"receiver_seek" => json!(self.seek_receiver(arg.as_bool())?),
+			"receiver_seek" => self.seek_receiver(&arg)?,
 			// What is scheduled on the frequencies the playing receiver covers.
 			"frequencies" => {
 				let (_, r) = self.receiver()?;
@@ -1477,8 +1573,7 @@ impl Core {
 				json!({ "news": merged.news(), "file": merged.file_name() })
 			}
 			"receiver_favorite" => {
-				let (st, r) = self.receiver()?;
-				let tuned = r.saved(&st, r.link().ok_or("This receiver has no saved frequencies")?);
+				let tuned = self.tuned_station()?;
 				let added = !self.library.is_favorite_station(&tuned);
 				if added {
 					self.library.toggle_favorite(&tuned);
@@ -1486,6 +1581,8 @@ impl Core {
 				}
 				json!(added)
 			}
+			// The receiver tuned as now: to file in a list, or for its address.
+			"receiver_station" => json!(self.tuned_station()?),
 			"cancel_detection" => {
 				self.cancel_scan();
 				Value::Null
@@ -1986,7 +2083,7 @@ fn receiver_json(r: &State) -> Value {
 		"shared": r.kind.is_shared(),
 		"code": r.pi,
 		"distance": r.distance,
-		"stereo": r.stereo.filter(|_| r.can_seek()),
+		"stereo": r.stereo.filter(|_| r.is_fm()),
 		"can_seek": r.can_seek(),
 		"bands": r.bands.iter().map(|b| &b.name).collect::<Vec<_>>(),
 		"band": r.band,

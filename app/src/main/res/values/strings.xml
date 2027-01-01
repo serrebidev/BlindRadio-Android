@@ -148,7 +148,9 @@
     <string name="tune_step">Step</string>
     <string name="tune_to">Tune to this frequency</string>
     <string name="frequency_in">Frequency in %s</string>
+    <string name="best_spot">Find the best spot</string>
     <string name="favorite_frequency">Add frequency to Favorites</string>
+    <string name="list_frequency">Add frequency to a list…</string>
     <string name="automatic">Automatic</string>
     <string name="khz">%s kHz</string>
     <string name="play_random">Play random station</string>

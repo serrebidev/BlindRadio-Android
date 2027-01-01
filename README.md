@@ -108,9 +108,12 @@ the address and the rest, also for a station that is not on the screen. Changing
   rest, folder by folder. Locus Sonus Soundmap carries live environmental audio.
   Credit [Locus Sonus Vitae](https://locusonus.org/) if you reuse its sounds.
   Menu, Sort changes a directory's order, with Reverse order to turn it around. Networks is sorted
-  by language: Chinese (RTHK), English, Estonian (ERR), French (Radio France, Radio-Canada), Japanese
-  (J1 Radio), Polish (with Polska from rstreams.ovh, the licensed Polish
-  stations on air), Romanian (Radio România), Russian (Radio Record), Spanish (RNE) and Swedish (Sveriges Radio). Radio Receivers is described below. Polska keeps its copy and downloads
+  by language: Chinese (RTHK), Czech (Český rozhlas), Danish (DR), Dutch (NPO, VRT, Qmusic and more), English,
+  Estonian (ERR), Finnish (Yle), French (Radio France, Radio-Canada, RTS), German (the ARD broadcasters,
+  Deutschlandfunk, ORF, SRF and more), Italian (RAI, Radio 105, RTL 102.5 and more), Japanese
+  (J1 Radio), Norwegian (NRK), Polish (with Polska from rstreams.ovh, the licensed Polish
+  stations on air), Portuguese (RTP), Romanian (Radio România), Russian (Radio Record), Spanish (RNE) and
+  Swedish (Sveriges Radio). Radio Receivers is described below. Polska keeps its copy and downloads
   again only when the file has changed; offline, the kept copy still works.
 - Menu: everything else, below.
 
@@ -140,15 +143,25 @@ Each shows only where the receiver has it.
 - Band: the bands the owner set up, such as FM or shortwave. Another band moves the radio for
   everyone on it.
 - Program: the stations inside a digital radio channel.
-- Seek up and Seek down: the next FM station. Press again to stop.
+- Seek up and Seek down (all but digital radio): go to the next station, stop on it and say its
+  frequency. Press again to stop sooner. On FM a station counts when the receiver hears it in stereo or
+  reads its RDS. Otherwise, and always on AM, shortwave and narrow FM, it counts when it is much stronger
+  than the band around it, so a seek can stop on noise or pass a weak station.
 - Tune up, Tune down, the step, and a box for a frequency. The box is in kHz on shortwave and in MHz
-  on FM and above.
+  on FM and above. Tune to this frequency goes there. When you typed nothing new, it finds the best spot.
+- Find the best spot: tries a little to each side of the station you hear, up to 5 kHz on AM and
+  shortwave and 100 kHz on FM, and stays where it is strongest. It takes 6 to 20 seconds. Press it again
+  to stop and go back. On AM the sound is muffled meanwhile. In LSB, USB and CW it is only a help,
+  because it goes by how loud the voices or signals are.
 - Mode: see below.
 - Frequency directory: what is on shortwave, medium wave and long wave, from the EiBi schedules. Type a
   station, a language, a country or a frequency, or leave it blank for everything. Pick a
   result to tune there in the right mode. Only what is on now is on at first.
 - Receiver chat (where the owner has one): see below.
-- Add frequency to Favorites: saves the receiver where it is tuned. FM-DX receivers and SpyServers do not have it.
+- Add frequency to Favorites, and Add frequency to a list: save the receiver where it is tuned. A saved FM-DX
+  receiver goes to its frequency when nobody else is listening. With others on it, it stays where they have it.
+- Copy stream address: an address that opens the receiver on this frequency. You can paste it into Play an
+  address without saving, Add station by address or Edit station.
 
 More controls opens the rest:
 
@@ -234,7 +247,8 @@ folders. Export as playlist file keeps folders too.
 
 - This list: Filter this list, Go to the playing station, Play random station, New folder, Paste here,
   New list, Import playlist file, Import folder of playlists, Export as playlist
-  file, Export as folder of playlists.
+  file, Export as folder of playlists. Filter this list also looks in the folders of a list. Go to the
+  playing station opens the folder it is in.
 - Scheduled recordings: each one a row; its actions turn it on or off, edit it or delete it.
   The row says the next start. Deleting one while it records ends the recording.
   Schedule new ones from a station's actions. A schedule starts BlindRadio by itself

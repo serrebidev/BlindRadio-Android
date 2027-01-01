@@ -76,6 +76,8 @@ sealed interface StreamScan {
 class Screen(val kind: Kind, var title: String, val id: String? = null, val place: JSONObject? = null, val scan: StreamScan? = null) {
     var rows: MutableList<Row> = mutableListOf()
     var pos = 0
+    /** A filtered list: fresh rows after a change. */
+    var refill: (() -> List<Row>)? = null
     /** Browse or Detect: still waiting for results. */
     var loading = false
     /** Search and Browse: the chosen sort (-1 = the directory's own). */
@@ -412,14 +414,16 @@ class MainActivity : Activity() {
 
     private fun levelRows(place: JSONObject): Pair<String, MutableList<Row>> {
         val l = Engine.call("level", place) as JSONObject
-        val rows = l.getJSONArray("rows").objects().map { r ->
-            when (r.getString("t")) {
-                "lib" -> Row.Lib(r.getJSONObject("place"), r.getString("name"), r.optInt("count"), r.optBoolean("list"))
-                else -> Row.Station(r.getJSONObject("s"), r.optInt("i", -1), r.optJSONObject("place"))
-            }
-        }
-        return l.getString("title") to rows.toMutableList()
+        return l.getString("title") to l.getJSONArray("rows").objects().map(::libraryRow).toMutableList()
     }
+
+    private fun libraryRow(r: JSONObject) = when (r.getString("t")) {
+        "lib" -> Row.Lib(r.getJSONObject("place"), r.getString("name"), r.optInt("count"), r.optBoolean("list"))
+        else -> Row.Station(r.getJSONObject("s"), r.optInt("i", -1), r.optJSONObject("place"))
+    }
+
+    /** The stations of a list or folder and of every folder in it, each with its place. */
+    private fun stationsUnder(place: JSONObject) = (Engine.call("stations_under", place) as JSONArray).objects().map(::libraryRow)
 
     private fun place(list: String, path: JSONArray = JSONArray()) = JSONObject().put("list", list).put("path", path)
 
@@ -459,6 +463,7 @@ class MainActivity : Activity() {
                 if (stack.size > 1) { stack.removeAt(stack.size - 1); reload(); return }
             }
             Kind.SCHEDULES -> s.rows = scheduleRows()
+            Kind.FILTER -> s.refill?.let { s.rows = it().toMutableList() }
             else -> {}
         }
         show()
@@ -885,9 +890,9 @@ class MainActivity : Activity() {
         else -> emptyList()
     }
 
-    private fun copyText(text: String) {
+    private fun copyText(text: String, tell: (String) -> Unit = ::act) {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
-        act(getString(R.string.copied))
+        tell(getString(R.string.copied))
     }
 
     private fun stationActions(pos: Int, r: Row.Station): List<Pair<String, () -> Unit>> {
@@ -1060,10 +1065,9 @@ class MainActivity : Activity() {
         reload()
     }
 
-    private fun addToList(s: JSONObject) = pickDestination(getString(R.string.add_to_list)) { place, name ->
+    private fun addToList(s: JSONObject, tell: (String) -> Unit = { act(it); reload() }) = pickDestination(getString(R.string.add_to_list)) { place, name ->
         val added = Engine.call("add_to", JSONObject().put("place", place).put("station", s)) == true
-        act(getString(if (added) R.string.added_to else R.string.already_there, name))
-        reload()
+        tell(getString(if (added) R.string.added_to else R.string.already_there, name))
     }
 
     /** Every station under a list or folder into another one, without the folders. */
@@ -1461,7 +1465,22 @@ class MainActivity : Activity() {
     private fun goPlaying() {
         val id = Engine.playing?.optString("id") ?: return say(getString(R.string.stopped))
         val i = cur.rows.indexOfFirst { it is Row.Station && it.s.optString("id") == id }
-        if (i >= 0) goToQuiet(i) else say(getString(R.string.not_in_list))
+        if (i >= 0) return goToQuiet(i)
+        // In a folder: open the levels down to it, so that Back goes up one by one.
+        val from = cur.place ?: return say(getString(R.string.not_in_list))
+        val at = stationsUnder(from).firstOrNull { it is Row.Station && it.s.optString("id") == id } as? Row.Station
+            ?: return say(getString(R.string.not_in_list))
+        val inList = at.place!!.getString("list")
+        val path = at.place.getJSONArray("path").let { a -> List(a.length()) { a.getInt(it) } }
+        val open = if (from.getString("list") == inList) from.getJSONArray("path").length() else -1
+        for (depth in open + 1..path.size) {
+            val p = place(inList, JSONArray(path.take(depth)))
+            val (title, rows) = levelRows(p)
+            stack.add(Screen(Kind.LEVEL, title, place = p).also { it.rows = rows })
+        }
+        // A list in flat view has its own order.
+        cur.pos = cur.rows.indexOfFirst { it is Row.Station && it.s.optString("id") == id }.coerceAtLeast(0)
+        show()
     }
 
     /** Any station of this list but the one playing. */
@@ -1551,8 +1570,11 @@ class MainActivity : Activity() {
         // OpenWebRX: the radio itself moves, for everyone on it.
         numbered("bands", "band", "band", 1, { r -> if (r.optInt("others") > 0) getString(R.string.receiver_band_shared) else getString(R.string.receiver_band) }, getString(R.string.changing_band))
         numbered("programmes", "programme", "programme", 1, { getString(R.string.receiver_programme) })
-        fun seek(up: Boolean) = try {
-            said.speak(Engine.call("receiver_seek", up) as String)
+        /** Up, down, or "spot": the best spot of this station. Again stops it. */
+        fun seek(what: Any) = try {
+            val r = Engine.call("receiver_seek", what) as JSONObject
+            if (!r.isNull("number")) moved(r.getString("number"))
+            said.speak(r.getString("text"))
             Engine.schedule()
         } catch (e: EngineError) { said.speak(e.message ?: "") }
         control({ if (it.optBoolean("can_seek")) getString(R.string.seek_up) else null }) { seek(true) }
@@ -1573,7 +1595,9 @@ class MainActivity : Activity() {
         }
         number = f.text(getString(R.string.frequency_in, start.getString("unit")), at, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val numberLabel = f.box.getChildAt(f.box.childCount - 2) as TextView
-        f.button(getString(R.string.tune_to)) { tune(JSONObject().put("text", number.text.toString())) }
+        // Nothing new typed: it is tuned there, so look for its best spot.
+        f.button(getString(R.string.tune_to)) { if (number.text.toString() == at) seek("spot") else tune(JSONObject().put("text", number.text.toString())) }
+        control({ if (it.optBoolean("can_seek")) getString(R.string.best_spot) else null }) { seek("spot") }
         val mode = getString(R.string.receiver_mode)
         control({ r -> if (r.getJSONArray("modes").length() == 0) null else named(mode, nameIn(r.getJSONArray("modes"), r.optString("mode"), R.string.automatic)) }) { b ->
             val modes = ids("modes")
@@ -1589,6 +1613,12 @@ class MainActivity : Activity() {
             said.speak(try {
                 getString(if (Engine.call("receiver_favorite") == true) R.string.added_favorite else R.string.already_there_plain)
             } catch (e: EngineError) { e.message ?: "" })
+        }
+        if (start.optBoolean("savable")) for ((label, use) in listOf<Pair<Int, (JSONObject) -> Unit>>(
+            R.string.list_frequency to { s -> addToList(s) { said.speak(it) } },
+            R.string.copy_address to { s -> copyText(s.getString("url")) { said.speak(it) } },
+        )) f.button(getString(label)) {
+            try { use(Engine.call("receiver_station") as JSONObject) } catch (e: EngineError) { said.speak(e.message ?: "") }
         }
         lateinit var decodedTitle: TextView
         lateinit var decoded: TextView
@@ -1685,6 +1715,8 @@ class MainActivity : Activity() {
                 waiting -= "frequencies"
                 waiting -= "chat"
                 Engine.call("receiver_seek")
+                // A frequency may have been saved to the list on screen.
+                if (cur.kind == Kind.LEVEL || cur.kind == Kind.MAIN) reload()
             }.show()
         var refused = false
         fun refresh() {
@@ -1812,8 +1844,14 @@ class MainActivity : Activity() {
     private fun filterList() = askText(getString(R.string.filter), getString(R.string.filter_label)) { text ->
         if (text.isEmpty()) return@askText
         val words = text.lowercase().split(' ').filter { it.isNotEmpty() }
-        val hits = cur.rows.filter { r -> r is Row.Station && words.all { r.s.optString("name").lowercase().contains(it) } }
-        push(Screen(Kind.FILTER, getString(R.string.filtered, text)).also { it.rows = hits.toMutableList() })
+        fun hits(rows: List<Row>) = rows.filter { r -> r is Row.Station && words.all { r.s.optString("name").lowercase().contains(it) } }
+        // A level of your lists: the folders in it too.
+        val under = cur.place.takeIf { cur.rows.any { it is Row.Lib } }
+        val hits = hits(if (under == null) cur.rows else stationsUnder(under))
+        push(Screen(Kind.FILTER, getString(R.string.filtered, text)).also {
+            it.rows = hits.toMutableList()
+            if (under != null) it.refill = { hits(stationsUnder(under)) }
+        })
         say(if (hits.isEmpty()) getString(R.string.empty) else count(hits.size))
     }
 
