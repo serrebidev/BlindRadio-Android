@@ -9,3 +9,4 @@ app/src/main/jniLibs/
 captures/
 .superpowers/
 app/src/main/assets/
+native/locale/

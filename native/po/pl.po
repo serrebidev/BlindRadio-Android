@@ -1,0 +1,923 @@
+# Polish translation of BlindRadio.
+# This file is distributed under the same license as the blindradio package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: blindradio-android 0.3.50\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2027-01-01 11:25-0700\n"
+"PO-Revision-Date: 2027-01-01 11:09+0100\n"
+"Last-Translator: \n"
+"Language-Team: Polish\n"
+"Language: pl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+"X-Generator: Poedit 3.10\n"
+
+msgid "No radio receiver is playing"
+msgstr "Nie słuchasz żadnego odbiornika"
+
+msgid "Receiver not connected"
+msgstr "Brak połączenia z odbiornikiem"
+
+msgid "Receiver still connecting"
+msgstr "Odbiornik jeszcze się łączy"
+
+msgid "This receiver does not let listeners tune"
+msgstr "Ten odbiornik nie pozwala na strojenie"
+
+msgid "That frequency is in the band {band}. Choose it with the Band button."
+msgstr "Ta częstotliwość jest w paśmie {band}. Wybierz je przyciskiem Pasmo."
+
+msgid "Enter a frequency within {range}"
+msgstr "Podaj częstotliwość z zakresu {range}"
+
+msgid "Enter a low cut and a higher high cut, in Hz"
+msgstr "Podaj dolną granicę i wyższą od niej górną, w Hz"
+
+msgid "Enter a filter width from 0.05 kHz, or leave it blank for automatic"
+msgstr "Podaj szerokość filtra od 0,05 kHz albo zostaw puste pole"
+
+msgid "Enter a tone from {range} Hz"
+msgstr "Podaj ton z zakresu {range} Hz"
+
+msgid "Seek stopped"
+msgstr "Przerwano szukanie"
+
+msgid "Tuning stopped"
+msgstr "Przerwano dostrajanie"
+
+msgid "Seeking"
+msgstr "Szukanie"
+
+msgid "Looking for the best spot"
+msgstr "Szukanie najlepszego odbioru"
+
+msgid "This receiver has no saved frequencies"
+msgstr "Częstotliwości tego odbiornika nie można zapisać"
+
+msgid "No station found up to the end of the band"
+msgstr "Nie znaleziono stacji do końca pasma"
+
+msgid "No station found, seek again to go on"
+msgstr "Nie znaleziono stacji. Naciśnij ponownie, aby szukać dalej"
+
+msgid "Best spot: {frequency}"
+msgstr "Najlepszy odbiór: {frequency}"
+
+msgid "Already on the best spot: {frequency}"
+msgstr "To już najlepszy odbiór: {frequency}"
+
+msgid "Stopped, recording {station}"
+msgstr "Zatrzymano, nagrywanie: {station}"
+
+msgid "Stopped"
+msgstr "Zatrzymano"
+
+msgid "paused"
+msgstr "pauza"
+
+msgid "{time} behind live"
+msgstr "{time} opóźnienia"
+
+msgid "recording paused"
+msgstr "nagrywanie wstrzymane"
+
+msgid "recording"
+msgstr "nagrywanie"
+
+msgid "mono"
+msgstr "mono"
+
+msgid "stereo"
+msgstr "stereo"
+
+msgid "{n} channels"
+msgstr "kanały: {n}"
+
+msgid "sleep in {time}"
+msgstr "wyłączenie za {time}"
+
+msgid "Info"
+msgstr "Info"
+
+msgid "Slogan"
+msgstr "Slogan"
+
+msgid "Genre"
+msgstr "Gatunek"
+
+msgid "Country"
+msgstr "Kraj"
+
+msgid "Location"
+msgstr "Lokalizacja"
+
+msgid "Language"
+msgstr "Język"
+
+msgid "Call sign"
+msgstr "Znak wywoławczy"
+
+msgid "Antenna"
+msgstr "Antena"
+
+msgid "Equipment"
+msgstr "Sprzęt"
+
+msgid "About"
+msgstr "Opis"
+
+msgid "Format"
+msgstr "Format"
+
+msgid "Now playing"
+msgstr "Teraz gra"
+
+msgid "Unavailable"
+msgstr "Niedostępna"
+
+msgid "Homepage"
+msgstr "Strona"
+
+msgid "Source"
+msgstr "Źródło"
+
+msgid "Address"
+msgstr "Adres"
+
+msgid "Recording saved: {path}"
+msgstr "Zapisano nagranie: {path}"
+
+msgid "Resumed"
+msgstr "Wznowiono"
+
+msgid "Paused"
+msgstr "Pauza"
+
+msgid "Nothing to play"
+msgstr "Brak stacji"
+
+msgid "Message sent"
+msgstr "Wysłano wiadomość"
+
+msgid "Live"
+msgstr "Na żywo"
+
+msgid "No time-shift buffer"
+msgstr "Brak bufora"
+
+msgid "No songs in the buffer"
+msgstr "Brak utworów w buforze"
+
+msgid "No next song"
+msgstr "Brak następnego utworu"
+
+msgid "No previous song"
+msgstr "Brak poprzedniego utworu"
+
+msgid "No earlier station"
+msgstr "Brak poprzedniej stacji"
+
+msgid "No later station"
+msgstr "Brak następnej stacji"
+
+msgid "Nothing to record"
+msgstr "Nie ma czego nagrywać"
+
+msgid "Recording"
+msgstr "Nagrywanie"
+
+msgid "No buffer"
+msgstr "Brak bufora"
+
+msgid "No such song in the buffer"
+msgstr "Tego utworu nie ma w buforze"
+
+msgid "Saving {n} song"
+msgid_plural "Saving {n} songs"
+msgstr[0] "Zapisywanie {n} utworu"
+msgstr[1] "Zapisywanie {n} utworów"
+msgstr[2] "Zapisywanie {n} utworów"
+
+msgid "Saved {n} song"
+msgid_plural "Saved {n} songs"
+msgstr[0] "Zapisano {n} utwór"
+msgstr[1] "Zapisano {n} utwory"
+msgstr[2] "Zapisano {n} utworów"
+
+msgid "Alarm: {station}"
+msgstr "Budzik: {station}"
+
+msgid "Scheduled recording skipped: already recording"
+msgstr "Pominięto zaplanowane nagranie: inne jest w toku"
+
+msgid "Scheduled recording started: {station}"
+msgstr "Rozpoczęto zaplanowane nagranie: {station}"
+
+msgid "Scheduled recording failed: {error}"
+msgstr "Błąd zaplanowanego nagrania: {error}"
+
+msgid "Sleep timer: stopped"
+msgstr "Wyłącznik czasowy: zatrzymano odtwarzanie"
+
+msgid "Sleep timer: still recording, BlindRadio stays open"
+msgstr "Wyłącznik czasowy: BlindRadio nagrywa, więc działa dalej"
+
+msgid "Sleep timer: BlindRadio closes in 15 seconds. To cancel, open Menu, Sound, Sleep timer, Off."
+msgstr "Wyłącznik czasowy: BlindRadio zamknie się za 15 sekund. Aby anulować, wybierz Menu, Dźwięk, Wyłącznik czasowy, Wyłączony."
+
+msgid "Playing"
+msgstr "Odtwarzanie"
+
+msgid "Failed: {name}: {reason}"
+msgstr "Błąd: {name}: {reason}"
+
+msgid "Connection lost. Reconnecting."
+msgstr "Utracono połączenie. Wznawianie."
+
+msgid "Reconnected"
+msgstr "Połączono ponownie"
+
+msgid "The recorded station's stream was lost. The recording ended and was saved."
+msgstr "Utracono strumień nagrywanej stacji. Nagranie zapisano."
+
+msgid "Recording problem: {error}"
+msgstr "Błąd nagrywania: {error}"
+
+msgid "Song recognition failed: {error}"
+msgstr "Błąd rozpoznawania utworu: {error}"
+
+msgid "SerrebiRadio: {n} new stations"
+msgstr "SerrebiRadio, nowe stacje: {n}"
+
+msgid "Starter list not loaded: {error}"
+msgstr "Nie pobrano listy SerrebiRadio: {error}"
+
+msgid "Audio device lost"
+msgstr "Utracono urządzenie audio"
+
+msgid "Using {device}"
+msgstr "Urządzenie audio: {device}"
+
+msgid "Close BlindRadio"
+msgstr "Zamknięcie BlindRadio"
+
+msgid "Not recording"
+msgstr "Nic się nie nagrywa"
+
+msgid "Recording paused"
+msgstr "Wstrzymano nagrywanie"
+
+msgid "Recording resumed"
+msgstr "Wznowiono nagrywanie"
+
+msgid "Buffer saved: {path}"
+msgstr "Zapisano bufor: {path}"
+
+msgid "Enter a frequency"
+msgstr "Podaj częstotliwość"
+
+msgid "Schedules not loaded: {error}"
+msgstr "Nie wczytano rozkładu: {error}"
+
+msgid "No stream address"
+msgstr "Brak adresu strumienia"
+
+msgid "ListenBrainz token works, user {user}"
+msgstr "Token ListenBrainz działa, konto: {user}"
+
+msgid "No name"
+msgstr "Brak nazwy"
+
+msgid "No such preset"
+msgstr "Nie ma takiego presetu"
+
+msgid "Nothing to export"
+msgstr "Nie ma czego wyeksportować"
+
+msgid "Not exported: {error}"
+msgstr "Nie wyeksportowano: {error}"
+
+msgid "No such schedule"
+msgstr "Nie ma takiego nagrania"
+
+msgid "No list"
+msgstr "Brak listy"
+
+msgid "Recent"
+msgstr "Ostatnie"
+
+msgid "All Lists"
+msgstr "Wszystkie listy"
+
+msgid "Favorites"
+msgstr "Ulubione"
+
+msgid "No such folder"
+msgstr "Nie ma takiego folderu"
+
+msgid "No such list"
+msgstr "Nie ma takiej listy"
+
+msgid "Not saved"
+msgstr "Nie zapisano"
+
+msgid "Nothing to add"
+msgstr "Brak stacji do dodania"
+
+msgid ", stopped there"
+msgstr ", osiągnięto limit"
+
+msgid "Added {count} to {list}"
+msgstr "Dodano: {count}, do: {list}"
+
+msgid "Directory not reached"
+msgstr "Katalog niedostępny"
+
+msgid "{added} added, {updated} changed"
+msgstr "dodano {added}, zmieniono {updated}"
+
+msgid "already up to date"
+msgstr "bez zmian"
+
+msgid ", {n} not reached"
+msgstr ", niedostępne: {n}"
+
+msgid "Updated {n} folders"
+msgstr "Sprawdzono foldery ({n})"
+
+msgid "Pick one list to delete from"
+msgstr "Wybierz jedną listę, z której chcesz usunąć"
+
+msgid "Cannot delete here"
+msgstr "Tu nie można usuwać"
+
+msgid "The list has changed. Try again."
+msgstr "Lista się zmieniła. Spróbuj ponownie."
+
+msgid "Cannot move here"
+msgstr "Tu nie można przenosić"
+
+msgid "A folder cannot go inside itself"
+msgstr "Folder nie może trafić do samego siebie"
+
+msgid "Cannot copy from here"
+msgstr "Stąd nie można kopiować"
+
+msgid "Cannot paste here"
+msgstr "Tu nie można wkleić"
+
+msgid "The list has changed. Copy the folder again."
+msgstr "Lista się zmieniła. Skopiuj folder ponownie."
+
+msgid "Cannot add here"
+msgstr "Tu nie można dodawać"
+
+msgid "Not a folder"
+msgstr "To nie jest folder"
+
+msgid "Not filed from a directory"
+msgstr "Ten folder nie pochodzi z katalogu"
+
+msgid "No folders filed from a directory"
+msgstr "Brak folderów z katalogów"
+
+msgid "Updating {name}"
+msgstr "Aktualizowanie: {name}"
+
+msgid "directory folders"
+msgstr "foldery z katalogów"
+
+msgid "New folder"
+msgstr "Nowy folder"
+
+msgid "New list"
+msgstr "Nowa lista"
+
+msgid "Imported"
+msgstr "Zaimportowane"
+
+msgid "No playlists in this folder"
+msgstr "Brak playlist w tym folderze"
+
+msgid "No data"
+msgstr "Brak danych"
+
+msgid "Unsupported format"
+msgstr "Nieobsługiwany format"
+
+msgid "No audio track"
+msgstr "Brak ścieżki dźwiękowej"
+
+msgid "None"
+msgstr "brak"
+
+msgid "Bass Boost"
+msgstr "Więcej basów"
+
+msgid "Treble Boost"
+msgstr "Więcej sopranów"
+
+msgid "Bass and Treble"
+msgstr "Basy i soprany"
+
+msgid "Loudness"
+msgstr "Loudness"
+
+msgid "Classical"
+msgstr "Muzyka klasyczna"
+
+msgid "Club"
+msgstr "Klub"
+
+msgid "Dance"
+msgstr "Dance"
+
+msgid "Full Bass"
+msgstr "Pełne basy"
+
+msgid "Full Bass and Treble"
+msgstr "Pełne basy i soprany"
+
+msgid "Full Treble"
+msgstr "Pełne soprany"
+
+msgid "Large Hall"
+msgstr "Duża sala"
+
+msgid "Party"
+msgstr "Impreza"
+
+msgid "Pop"
+msgstr "Pop"
+
+msgid "Reggae"
+msgstr "Reggae"
+
+msgid "Rock"
+msgstr "Rock"
+
+msgid "Ska"
+msgstr "Ska"
+
+msgid "Soft"
+msgstr "Łagodny"
+
+msgid "Soft Rock"
+msgstr "Soft rock"
+
+msgid "Techno"
+msgstr "Techno"
+
+msgid "Voice"
+msgstr "Mowa"
+
+msgid "Warm"
+msgstr "Ciepły"
+
+msgid "Clarity"
+msgstr "Wyrazistość"
+
+msgid "Laptop Speakers and Headphones"
+msgstr "Głośniki laptopa i słuchawki"
+
+msgid "Custom"
+msgstr "Własne"
+
+msgid "{preset}; Preamp {db} dB, {state}"
+msgstr "{preset}; przedwzmocnienie {db} dB, {state}"
+
+msgid "on"
+msgstr "włączone"
+
+msgid "off"
+msgstr "wyłączone"
+
+msgid "Station history"
+msgstr "Historia stacji"
+
+msgid "Heard since you tuned in"
+msgstr "Słyszane od włączenia stacji"
+
+msgid "No song information"
+msgstr "Brak informacji o utworach"
+
+msgid "Just now"
+msgstr "Przed chwilą"
+
+msgid "{n} min"
+msgstr "{n} min"
+
+msgid "{n} h"
+msgstr "{n} godz."
+
+msgid "{n} h {m} min"
+msgstr "{n} godz. {m} min"
+
+msgid "{n} d"
+msgstr "{n} dn."
+
+msgid "{n} d {m} h"
+msgstr "{n} dn. {m} godz."
+
+msgid "Added {added}. Had {had}. Skipped {skipped}."
+msgstr "Dodano: {added}. Już były: {had}. Pominięto: {skipped}."
+
+msgid "Not a playlist"
+msgstr "To nie jest playlista"
+
+msgid "No playlists"
+msgstr "Brak playlist"
+
+msgid "Playlist"
+msgstr "Playlista"
+
+msgid "Custom Stations"
+msgstr "Własne stacje"
+
+msgid "Downloading live stream support"
+msgstr "Pobieranie obsługi transmisji na żywo"
+
+msgid "Not live"
+msgstr "Transmisja nie trwa"
+
+msgid "Cannot run yt-dlp"
+msgstr "Nie udało się uruchomić yt-dlp"
+
+msgid "Bad reply"
+msgstr "Nieprawidłowa odpowiedź"
+
+msgid "Live stream"
+msgstr "Transmisja na żywo"
+
+msgid "YouTube requires sign-in. Open this stream in your browser."
+msgstr "YouTube wymaga zalogowania. Otwórz ten strumień w przeglądarce."
+
+msgid "No checksum"
+msgstr "Brak sumy kontrolnej"
+
+msgid "Download failed"
+msgstr "Pobieranie nie powiodło się"
+
+msgid "Bad download"
+msgstr "Pobrany plik jest uszkodzony"
+
+msgid "Not playable"
+msgstr "Nie można odtworzyć"
+
+msgid "Too many redirects"
+msgstr "Za dużo przekierowań"
+
+msgid "Unreachable"
+msgstr "Brak połączenia"
+
+msgid "Not a stream"
+msgstr "To nie jest strumień"
+
+msgid "No audio device"
+msgstr "Brak urządzenia audio"
+
+msgid "Not a web address"
+msgstr "Nieprawidłowy adres"
+
+msgid "Detection failed"
+msgstr "Wykrywanie nie powiodło się"
+
+msgid "Timed out"
+msgstr "Przekroczono czas oczekiwania"
+
+msgid "Message not sent"
+msgstr "Nie wysłano wiadomości"
+
+msgid "Enter your name first"
+msgstr "Najpierw wpisz swoją nazwę"
+
+msgid "Enter a message first"
+msgstr "Najpierw wpisz wiadomość"
+
+msgid "Message too long"
+msgstr "Wiadomość jest za długa"
+
+msgid "Chat not connected"
+msgstr "Brak połączenia z czatem"
+
+msgid "Still sending the last message"
+msgstr "Poprzednia wiadomość jest jeszcze wysyłana"
+
+msgid "Receiver in use on another band"
+msgstr "Odbiornik jest używany w innym paśmie"
+
+msgid "Receiver full"
+msgstr "Brak wolnych miejsc w odbiorniku"
+
+msgid "Receiver unavailable"
+msgstr "Odbiornik niedostępny"
+
+msgid "Receiver ended the session"
+msgstr "Odbiornik zakończył sesję"
+
+msgid "AM narrow"
+msgstr "AM wąska"
+
+msgid "AM wide"
+msgstr "AM szeroka"
+
+msgid "Synchronous AM"
+msgstr "Synchroniczna AM"
+
+msgid "Synchronous AM, lower sideband"
+msgstr "Synchroniczna AM, dolna wstęga"
+
+msgid "Synchronous AM, upper sideband"
+msgstr "Synchroniczna AM, górna wstęga"
+
+msgid "Synchronous AM, sidebands in stereo"
+msgstr "Synchroniczna AM, wstęgi w stereo"
+
+msgid "C-QUAM AM stereo"
+msgstr "AM stereo C-QUAM"
+
+msgid "LSB narrow"
+msgstr "LSB wąska"
+
+msgid "USB narrow"
+msgstr "USB wąska"
+
+msgid "CW narrow"
+msgstr "CW wąska"
+
+msgid "Narrowband FM"
+msgstr "Wąskopasmowa FM"
+
+msgid "Narrowband FM, narrow"
+msgstr "Wąskopasmowa FM, wąska"
+
+msgid "Wide FM"
+msgstr "Szerokopasmowa FM"
+
+msgid "Wide FM, stereo"
+msgstr "Szerokopasmowa FM, stereo"
+
+msgid "Digital radio (DAB)"
+msgstr "Radio cyfrowe (DAB)"
+
+msgid "CW, lower sideband"
+msgstr "CW, dolna wstęga"
+
+msgid "Morse code"
+msgstr "Alfabet Morse'a"
+
+msgid "RTTY 170 Hz, 45 baud"
+msgstr "RTTY 170 Hz, 45 bodów"
+
+msgid "RTTY 450 Hz, 50 baud"
+msgstr "RTTY 450 Hz, 50 bodów"
+
+msgid "RTTY 85 Hz, 50 baud"
+msgstr "RTTY 85 Hz, 50 bodów"
+
+msgid "Receiver offline"
+msgstr "Odbiornik jest niedostępny"
+
+msgid "Receiver open only on its website"
+msgstr "Odbiornik działa tylko na swojej stronie"
+
+msgid "kiwisdr.com refuses connections for now, try again in a few minutes"
+msgstr "kiwisdr.com chwilowo odrzuca połączenia, spróbuj za kilka minut"
+
+msgid "Receiver needs a password"
+msgstr "Odbiornik wymaga hasła"
+
+msgid "Recognition failed"
+msgstr "Rozpoznawanie nie powiodło się"
+
+msgid "MP3 encoder failed"
+msgstr "Błąd kodowania MP3"
+
+msgid "Recording file closed"
+msgstr "Plik nagrania jest zamknięty"
+
+msgid "FLAC encoder failed"
+msgstr "Błąd kodowania FLAC"
+
+msgid "Once"
+msgstr "Jednorazowo"
+
+msgid "Daily"
+msgstr "Codziennie"
+
+msgid "Weekly"
+msgstr "Co tydzień"
+
+msgid "Token invalid."
+msgstr "Nieprawidłowy token."
+
+msgid "Refused"
+msgstr "Odmowa"
+
+msgid "No session"
+msgstr "Brak sesji"
+
+msgid "Sleep {n} h"
+msgstr "Wyłącznik czasowy: {n} godz."
+
+msgid "Sleep {n} min"
+msgstr "Wyłącznik czasowy: {n} min"
+
+msgid "Sleep off"
+msgstr "Wyłącznik czasowy: wyłączony"
+
+msgid "to {place}"
+msgstr "kierunek: {place}"
+
+msgid "from {place}"
+msgstr "kraj: {place}"
+
+msgid "all day"
+msgstr "całą dobę"
+
+msgid "{start} to {end} UTC"
+msgstr "od {start} do {end} UTC"
+
+msgid "Directory too large"
+msgstr "Katalog jest za duży"
+
+msgid "Invalid directory"
+msgstr "Nieprawidłowy katalog"
+
+msgid "All Stations"
+msgstr "Wszystkie stacje"
+
+msgid "By Genre"
+msgstr "Według gatunku"
+
+msgid "Genres"
+msgstr "Gatunki"
+
+msgid "By City"
+msgstr "Według miasta"
+
+msgid "Featured Stations"
+msgstr "Polecane stacje"
+
+msgid "By Country"
+msgstr "Według kraju"
+
+msgid "Default"
+msgstr "Domyślne"
+
+msgid "Name"
+msgstr "Nazwa"
+
+msgid "Votes"
+msgstr "Głosy"
+
+msgid "Clicks"
+msgstr "Kliknięcia"
+
+msgid "Click trend"
+msgstr "Trend kliknięć"
+
+msgid "Bitrate"
+msgstr "Bitrate"
+
+msgid "Codec"
+msgstr "Kodek"
+
+msgid "State"
+msgstr "Region"
+
+msgid "Tags"
+msgstr "Tagi"
+
+msgid "URL"
+msgstr "Adres"
+
+msgid "Favicon"
+msgstr "Ikona"
+
+msgid "Last check OK"
+msgstr "Ostatni test udany"
+
+msgid "Last check time"
+msgstr "Czas ostatniego testu"
+
+msgid "Last clicked"
+msgstr "Ostatnie kliknięcie"
+
+msgid "Last changed"
+msgstr "Ostatnia zmiana"
+
+msgid "Random"
+msgstr "Losowo"
+
+msgid "Directories"
+msgstr "Katalogi"
+
+msgid "Networks"
+msgstr "Sieci"
+
+msgid "Radio Receivers"
+msgstr "Odbiorniki radiowe"
+
+msgid "Africa"
+msgstr "Afryka"
+
+msgid "Asia"
+msgstr "Azja"
+
+msgid "Europe"
+msgstr "Europa"
+
+msgid "North America"
+msgstr "Ameryka Północna"
+
+msgid "Oceania"
+msgstr "Oceania"
+
+msgid "South America"
+msgstr "Ameryka Południowa"
+
+msgid "By Language"
+msgstr "Według języka"
+
+msgid "By State"
+msgstr "Według regionu"
+
+msgid "Top Stations"
+msgstr "Najpopularniejsze stacje"
+
+msgid "All stations"
+msgstr "Wszystkie stacje"
+
+msgid "By Topic"
+msgstr "Według tematu"
+
+msgid "Local Stations"
+msgstr "Stacje lokalne"
+
+msgid "Other"
+msgstr "Inne"
+
+msgid "FM Radio"
+msgstr "Radio FM"
+
+msgid "AM and Shortwave"
+msgstr "AM i fale krótkie"
+
+msgid "Digital Radio (DAB)"
+msgstr "Radio cyfrowe (DAB)"
+
+msgid "Aircraft, Marine and Two-Way (VHF and UHF)"
+msgstr "Lotnictwo, morze i radiotelefony (VHF i UHF)"
+
+msgid "Radio receiver"
+msgstr "Odbiornik radiowy"
+
+msgid "FM Radio You Can Tune"
+msgstr "Radio FM do samodzielnego strojenia"
+
+msgid "Invalid directory response"
+msgstr "Nieprawidłowa odpowiedź katalogu"
+
+msgid "Invalid directory URL"
+msgstr "Nieprawidłowy adres katalogu"
+
+msgid "Invalid genre"
+msgstr "Nieprawidłowy gatunek"
+
+msgid "Not Supported"
+msgstr "Nieobsługiwana"
+
+msgid "Local Radio"
+msgstr "Radio lokalne"
+
+msgid "Music"
+msgstr "Muzyka"
+
+msgid "Talk"
+msgstr "Audycje słowne"
+
+msgid "Sports"
+msgstr "Sport"
+
+msgid "By Location"
+msgstr "Według miejsca"
+
+msgid "Ended"
+msgstr "Zakończono"
+
+msgid "Lost"
+msgstr "Utracono połączenie"
+
+msgid "Already recording"
+msgstr "Nagrywanie już trwa"
+
+msgid "Recording is unavailable"
+msgstr "Nagrywanie jest niedostępne"
+
+msgid "Nothing is playing"
+msgstr "Nic nie gra"

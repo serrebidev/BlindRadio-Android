@@ -60,7 +60,7 @@ class FavoritesSync(private val context: Context, private val changed: () -> Uni
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val out = HashMap<String, Uri>()
         val cols = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME)
-        val rows = context.contentResolver.query(children, cols, null, null, null) ?: throw IOException("Folder not found")
+        val rows = context.contentResolver.query(children, cols, null, null, null) ?: throw IOException(context.getString(R.string.folder_not_found))
         rows.use { c ->
             while (c.moveToNext()) {
                 val name = c.getString(1) ?: continue
@@ -72,7 +72,7 @@ class FavoritesSync(private val context: Context, private val changed: () -> Uni
     }
 
     private fun read(file: Uri): ByteArray =
-        context.contentResolver.openInputStream(file)?.use { it.readBytes() } ?: throw IOException("File not readable")
+        context.contentResolver.openInputStream(file)?.use { it.readBytes() } ?: throw IOException(context.getString(R.string.file_not_readable))
 
     private fun pull(tree: Uri, copy: File) {
         copy.mkdirs()
@@ -89,8 +89,8 @@ class FavoritesSync(private val context: Context, private val changed: () -> Uni
             context.contentResolver,
             DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)),
             "application/json", ours.name,
-        ) ?: throw IOException("Folder not writable")
-        val stream = context.contentResolver.openOutputStream(target, "wt") ?: throw IOException("Folder not writable")
+        ) ?: throw IOException(context.getString(R.string.folder_not_writable))
+        val stream = context.contentResolver.openOutputStream(target, "wt") ?: throw IOException(context.getString(R.string.folder_not_writable))
         stream.use { it.write(bytes) }
     }
 

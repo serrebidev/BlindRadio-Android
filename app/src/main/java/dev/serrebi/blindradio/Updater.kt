@@ -105,7 +105,7 @@ object Updater {
                 if (sumUrl != null) {
                     val want = String(get(sumUrl)).trim().split(Regex("\\s+"))[0].lowercase()
                     val got = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-                    require(want == got) { "SHA-256 does not match the release" }
+                    require(want == got) { a.getString(R.string.update_damaged) }
                 }
                 val f = File(a.cacheDir, "update.apk")
                 f.writeBytes(bytes)

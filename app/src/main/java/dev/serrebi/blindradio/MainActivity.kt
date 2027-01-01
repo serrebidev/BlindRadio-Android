@@ -2133,7 +2133,7 @@ class MainActivity : Activity() {
                 }
                 IMPORT -> {
                     val text = contentResolver.openInputStream(uri)?.use { it.readBytes() }?.let { String(it) } ?: return
-                    val name = displayName(uri).substringBeforeLast('.').ifEmpty { "Imported" }
+                    val name = displayName(uri).substringBeforeLast('.').ifEmpty { getString(R.string.imported) }
                     choose(getString(R.string.import_playlist), listOf(getString(R.string.import_as_list, name), getString(R.string.import_into_custom))) { i ->
                         say(Engine.call("import", JSONObject().put("text", text).put("name", name).put("as_list", i == 0)) as String)
                         reload()
@@ -2148,7 +2148,7 @@ class MainActivity : Activity() {
     private fun displayName(uri: Uri): String =
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
-        } ?: "Imported"
+        } ?: getString(R.string.imported)
 
     // ---- row and context menus ----
 

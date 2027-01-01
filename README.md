@@ -261,6 +261,9 @@ folders. Export as playlist file keeps folders too.
 
 ## Settings
 
+BlindRadio is in English and Polish, and follows the language of the device. On Android 13 and later
+you can pick another one for it in the system settings, Apps, BlindRadio, Language.
+
 General: Play a station as I move to it; Announce song titles; Announce
 connection status; Announce actions; Close Browse and Search when a station
 plays; Play the last station at startup; Show every station of a list in one

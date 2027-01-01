@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 
+# Its texts and the core's go into po/blindradio-android.pot.
+[package.metadata.patois]
+translatable = true
+
 [lib]
 crate-type = ["cdylib"]
 
@@ -15,6 +19,13 @@ serde_json = "*"
 parking_lot = "*"
 crossbeam-channel = "*"
 tokio = { version = "*", features = ["rt"] }
+patois = "0.3"
+
+[build-dependencies]
+blindradio-po = { git = "https://git.serrebiradio.com/serrebi/blindradio", branch = "main" }
+
+[dev-dependencies]
+patois-build = "0.1"
 
 [profile.release]
 opt-level = 3

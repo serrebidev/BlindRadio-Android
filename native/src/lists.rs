@@ -8,7 +8,7 @@ use blindradio_core::sources::{ADD_CAP, Sort};
 use blindradio_core::station::Station;
 use serde_json::{Value, json};
 
-use crate::{ALL, Core, Done, FAVORITES, FolderRead, RECENT};
+use crate::{ALL, Core, Done, FAVORITES, FolderRead, RECENT, fill};
 
 pub struct Place {
 	pub list: String,
@@ -18,7 +18,7 @@ pub struct Place {
 impl Place {
 	pub fn of(v: &Value) -> Result<Place, String> {
 		Ok(Place {
-			list: v["list"].as_str().ok_or("no list")?.to_string(),
+			list: v["list"].as_str().ok_or_else(|| patois::t("No list"))?.to_string(),
 			path: v["path"]
 				.as_array()
 				.map(|a| a.iter().filter_map(|i| i.as_u64().map(|i| i as usize)).collect())
@@ -119,22 +119,22 @@ impl Core {
 				.collect()
 		};
 		let (title, stations, folders): (String, Vec<Station>, Vec<Value>) = match p.list.as_str() {
-			RECENT => ("Recent".into(), lib.recent.clone(), Vec::new()),
+			RECENT => (patois::t("Recent"), lib.recent.clone(), Vec::new()),
 			ALL => (
-				"All Lists".into(),
+				patois::t("All Lists"),
 				Vec::new(),
 				lib.collections
 					.iter()
 					.map(|c| json!({ "t": "lib", "name": c.name, "place": place_json(&c.id, &[]), "count": c.all_stations().len(), "list": true }))
 					.collect(),
 			),
-			FAVORITES if p.path.is_empty() => ("Favorites".into(), lib.favorites.clone(), folder_rows(&lib.fav_folders, FAVORITES)),
+			FAVORITES if p.path.is_empty() => (patois::t("Favorites"), lib.favorites.clone(), folder_rows(&lib.fav_folders, FAVORITES)),
 			FAVORITES => {
-				let f = lib.fav_folder_at(&p.path).ok_or("no such folder")?;
+				let f = lib.fav_folder_at(&p.path).ok_or_else(|| patois::t("No such folder"))?;
 				(f.name.clone(), f.stations.clone(), folder_rows(&f.folders, FAVORITES))
 			}
 			id => {
-				let c = lib.collections.iter().find(|c| c.id == id).ok_or("no such list")?;
+				let c = lib.collections.iter().find(|c| c.id == id).ok_or_else(|| patois::t("No such list"))?;
 				if p.path.is_empty() {
 					if c.flat_view == Some(true) {
 						let stations = c.all_stations();
@@ -146,7 +146,7 @@ impl Core {
 					}
 					(c.name.clone(), c.stations.clone(), folder_rows(&c.folders, id))
 				} else {
-					let f = c.folder_at(&p.path).ok_or("no such folder")?;
+					let f = c.folder_at(&p.path).ok_or_else(|| patois::t("No such folder"))?;
 					(f.name.clone(), f.stations.clone(), folder_rows(&f.folders, id))
 				}
 			}
@@ -183,22 +183,22 @@ impl Core {
 		let lib = &self.library;
 		let of = |f: &Folder| (f.name.clone(), f.stations.clone(), f.folders.clone());
 		Ok(match p.list.as_str() {
-			RECENT => ("Recent".into(), lib.recent.clone(), Vec::new()),
+			RECENT => (patois::t("Recent"), lib.recent.clone(), Vec::new()),
 			ALL => (
-				"All Lists".into(),
+				patois::t("All Lists"),
 				Vec::new(),
 				lib.collections
 					.iter()
 					.map(|c| Folder { name: c.name.clone(), stations: c.stations.clone(), folders: c.folders.clone(), origin: None })
 					.collect(),
 			),
-			FAVORITES if p.path.is_empty() => ("Favorites".into(), lib.favorites.clone(), lib.fav_folders.clone()),
-			FAVORITES => of(lib.fav_folder_at(&p.path).ok_or("no such folder")?),
+			FAVORITES if p.path.is_empty() => (patois::t("Favorites"), lib.favorites.clone(), lib.fav_folders.clone()),
+			FAVORITES => of(lib.fav_folder_at(&p.path).ok_or_else(|| patois::t("No such folder"))?),
 			id => {
-				let c = lib.collections.iter().find(|c| c.id == id).ok_or("no such list")?;
+				let c = lib.collections.iter().find(|c| c.id == id).ok_or_else(|| patois::t("No such list"))?;
 				match p.path.is_empty() {
 					true => (c.name.clone(), c.stations.clone(), c.folders.clone()),
-					false => of(c.folder_at(&p.path).ok_or("no such folder")?),
+					false => of(c.folder_at(&p.path).ok_or_else(|| patois::t("No such folder"))?),
 				}
 			}
 		})
@@ -221,20 +221,20 @@ impl Core {
 	pub(crate) fn filed(&mut self, at: StationDest, mut folder: Folder, got: blindradio_core::Result<(Vec<Station>, Vec<Folder>)>) -> String {
 		let (stations, folders) = match got {
 			Ok(tree) => tree,
-			Err(e) => return format!("Not saved: {e}"),
+			Err(e) => return format!("{}: {e}", patois::t("Not saved")),
 		};
 		(folder.stations, folder.folders) = (stations, folders);
 		let count = folder.all_stations().len();
 		if count == 0 {
-			return "Nothing to add".into();
+			return patois::t("Nothing to add");
 		}
 		match self.library.add_folder_to(&at, folder) {
 			Some(n) => {
 				self.save_library();
-				let tail = if count >= ADD_CAP { ", stopped there" } else { "" };
-				format!("Added {n} to {}{tail}", self.dest_name(&at))
+				let tail = if count >= ADD_CAP { patois::t(", stopped there") } else { String::new() };
+				format!("{}{tail}", fill(fill(patois::t("Added {count} to {list}"), "count", n), "list", self.dest_name(&at)))
 			}
-			None => "Not saved".into(),
+			None => patois::t("Not saved"),
 		}
 	}
 
@@ -261,13 +261,16 @@ impl Core {
 		self.save_library();
 		// Nothing was read: "already up to date" would be a guess.
 		if folders == 0 {
-			return one.map_or("Directory not reached".into(), |name| format!("{name}: Directory not reached"));
+			return {
+				let text = patois::t("Directory not reached");
+				one.map_or(text.clone(), |name| format!("{name}: {text}"))
+			};
 		}
-		let counts = if total.any() { format!("{} added, {} changed", total.added, total.updated) } else { "already up to date".into() };
-		let tail = if missed > 0 { format!(", {missed} not reached") } else { String::new() };
+		let counts = if total.any() { fill(fill(patois::t("{added} added, {updated} changed"), "added", total.added), "updated", total.updated) } else { patois::t("already up to date") };
+		let tail = if missed > 0 { fill(patois::t(", {n} not reached"), "n", missed) } else { String::new() };
 		match one {
 			Some(name) => format!("{name}: {counts}{tail}"),
-			None => format!("Updated {folders} folders: {counts}{tail}"),
+			None => format!("{}: {counts}{tail}", fill(patois::t("Updated {n} folders"), "n", folders)),
 		}
 	}
 
@@ -277,9 +280,9 @@ impl Core {
 		let v = match op {
 			"lists" => {
 				let mut out = vec![
-					json!({ "id": FAVORITES, "name": "Favorites" }),
-					json!({ "id": RECENT, "name": "Recent" }),
-					json!({ "id": ALL, "name": "All Lists" }),
+					json!({ "id": FAVORITES, "name": patois::t("Favorites") }),
+					json!({ "id": RECENT, "name": patois::t("Recent") }),
+					json!({ "id": ALL, "name": patois::t("All Lists") }),
 				];
 				out.extend(self.library.collections.iter().map(|c| json!({ "id": c.id, "name": c.name, "collection": true })));
 				Value::Array(out)
@@ -291,7 +294,7 @@ impl Core {
 				self.main_json()
 			}
 			"playlist_view" | "toggle_playlist_view" => {
-				let id = arg["id"].as_str().ok_or("no list")?;
+				let id = arg["id"].as_str().ok_or_else(|| patois::t("No list"))?;
 				let default = arg["legacy_main"].as_bool().unwrap_or(false) && self.settings.expand_dial_folders;
 				match self.library.collection_mut(id) {
 					Some(c) if op == "toggle_playlist_view" => {
@@ -319,7 +322,7 @@ impl Core {
 				match arg["list"].as_str() {
 					Some(FAVORITES) => self.library.remove_favorite(&st.id),
 					Some(RECENT) => self.library.recent.retain(|s| s.id != st.id),
-					Some(ALL) | None => return Err("pick one list to delete from".into()),
+					Some(ALL) | None => return Err(patois::t("Pick one list to delete from")),
 					Some(list) => self.library.remove_from_collection(list, &st.id),
 				}
 				self.save_library();
@@ -327,10 +330,10 @@ impl Core {
 			}
 			"remove_at" => {
 				let (p, i) = (place()?, arg["index"].as_u64().ok_or("index")? as usize);
-				let v = self.stations_mut(&p).ok_or("cannot delete here")?;
+				let v = self.stations_mut(&p).ok_or_else(|| patois::t("Cannot delete here"))?;
 				// A sync can have moved it while the question was open.
 				if v.get(i).is_none_or(|s| Some(s.id.as_str()) != arg["id"].as_str()) {
-					return Err("The list has changed. Try again.".into());
+					return Err(patois::t("The list has changed. Try again."));
 				}
 				v.remove(i);
 				self.save_library();
@@ -338,7 +341,7 @@ impl Core {
 			}
 			"move" => {
 				let (p, i, up) = (place()?, arg["index"].as_u64().ok_or("index")? as usize, arg["up"].as_bool().unwrap_or(true));
-				let v = self.stations_mut(&p).ok_or("cannot move here")?;
+				let v = self.stations_mut(&p).ok_or_else(|| patois::t("Cannot move here"))?;
 				let j = if up { i.checked_sub(1) } else { Some(i + 1).filter(|&j| j < v.len()) };
 				let at = match j {
 					Some(j) if i < v.len() => {
@@ -387,17 +390,17 @@ impl Core {
 			"folder_paste" => {
 				let (from, to, cut) = (Place::of(&arg["from"])?, place()?, arg["cut"].as_bool().unwrap_or(false));
 				if from.list == to.list && to.path.starts_with(&from.path) {
-					return Err("a folder cannot go inside itself".into());
+					return Err(patois::t("A folder cannot go inside itself"));
 				}
 				// Already there: it would merge into itself, and a cut would then delete it.
 				if to.is_parent_of(&from) {
 					return Ok(json!(false));
 				}
-				let (src, dst) = (dest(&from).ok_or("cannot copy from here")?, dest(&to).ok_or("cannot paste here")?);
-				let folder = self.library.folder_snapshot(&src).ok_or("no such folder")?;
+				let (src, dst) = (dest(&from).ok_or_else(|| patois::t("Cannot copy from here"))?, dest(&to).ok_or_else(|| patois::t("Cannot paste here"))?);
+				let folder = self.library.folder_snapshot(&src).ok_or_else(|| patois::t("No such folder"))?;
 				// Its place is by number: another folder can have moved there since the copy.
 				if arg["from"]["name"].as_str() != Some(folder.name.as_str()) {
-					return Err("The list has changed. Copy the folder again.".into());
+					return Err(patois::t("The list has changed. Copy the folder again."));
 				}
 				let added = self.library.add_folder_to(&dst, folder).is_some();
 				if added && cut {
@@ -411,7 +414,7 @@ impl Core {
 			}
 			// A Browse folder filed whole into a list, remembering where it came from.
 			"add_folder" => {
-				let at = dest(&place()?).ok_or("cannot add here")?;
+				let at = dest(&place()?).ok_or_else(|| patois::t("Cannot add here"))?;
 				let (key, name) = (arg["id"].as_str().ok_or("id")?.to_string(), arg["name"].as_str().unwrap_or_default().to_string());
 				let sources = self.sources.clone();
 				self.spawn(async move {
@@ -426,17 +429,17 @@ impl Core {
 			"update_folders" => {
 				let jobs = match arg.get("place") {
 					Some(_) => {
-						let at = dest(&place()?).ok_or("not a folder")?;
-						let origin = self.library.origin_at(&at).ok_or("Not filed from a directory")?;
+						let at = dest(&place()?).ok_or_else(|| patois::t("Not a folder"))?;
+						let origin = self.library.origin_at(&at).ok_or_else(|| patois::t("Not filed from a directory"))?;
 						vec![(at, origin)]
 					}
 					None => self.library.linked_folders(),
 				};
 				if jobs.is_empty() {
-					return Err("No folders filed from a directory".into());
+					return Err(patois::t("No folders filed from a directory"));
 				}
 				let one = (jobs.len() == 1).then(|| self.dest_name(&jobs[0].0));
-				let message = format!("Updating {}", one.as_deref().unwrap_or("directory folders"));
+				let message = fill(patois::t("Updating {name}"), "name", one.clone().unwrap_or_else(|| patois::t("directory folders")));
 				let sources = self.sources.clone();
 				self.spawn(async move {
 					let mut done = Vec::new();
@@ -459,7 +462,7 @@ impl Core {
 					.collect(),
 			),
 			"folder_new" => {
-				let (p, name) = (place()?, arg["name"].as_str().unwrap_or("New folder").to_string());
+				let (p, name) = (place()?, arg["name"].as_str().map_or_else(|| patois::t("New folder"), str::to_owned));
 				let made = match p.list.as_str() {
 					RECENT | ALL => None,
 					FAVORITES => self.library.add_fav_folder(&p.path, &name),
@@ -480,7 +483,7 @@ impl Core {
 			"folder_delete" => {
 				let p = place()?;
 				if arg["name"].as_str() != Some(self.tree_under(&p)?.0.as_str()) {
-					return Err("The list has changed. Try again.".into());
+					return Err(patois::t("The list has changed. Try again."));
 				}
 				let ok = match p.list.as_str() {
 					FAVORITES => self.library.remove_fav_folder(&p.path),
@@ -499,7 +502,7 @@ impl Core {
 				json!(moved.map(|path| place_json(&p.list, &path)))
 			}
 			"list_new" => {
-				let id = self.library.create_collection(arg.as_str().unwrap_or("New list"));
+				let id = self.library.create_collection(&arg.as_str().map_or_else(|| patois::t("New list"), str::to_owned));
 				self.save_library();
 				json!(id)
 			}
@@ -561,7 +564,7 @@ impl Core {
 				serde_json::to_value(st).map_err(|e| e.to_string())?
 			}
 			"import" => {
-				let name = arg["name"].as_str().unwrap_or("Imported").to_string();
+				let name = arg["name"].as_str().map_or_else(|| patois::t("Imported"), str::to_owned);
 				let target = if arg["as_list"].as_bool().unwrap_or(false) {
 					ImportTarget::Collection(name)
 				} else {
@@ -583,9 +586,9 @@ impl Core {
 					})
 					.collect();
 				if files.is_empty() {
-					return Err("No playlists in this folder".into());
+					return Err(patois::t("No playlists in this folder"));
 				}
-				let name = arg["name"].as_str().filter(|n| !n.is_empty()).unwrap_or("Imported").to_string();
+				let name = arg["name"].as_str().filter(|n| !n.is_empty()).map_or_else(|| patois::t("Imported"), str::to_owned);
 				let target = match arg["as_list"].as_bool().unwrap_or(false) {
 					true => ImportTarget::Collection(name),
 					false => ImportTarget::CustomFolder(name),

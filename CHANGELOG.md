@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.50
+
+- New: BlindRadio is in Polish on a phone or TV set to Polish: every screen, and everything it says. On Android 13 and later you can pick the language in the system settings, Apps, BlindRadio, Language. Names that come from a directory or a station stay as they are there.
+- FM-DX receivers: the frequency in the now-playing line follows a seek within seconds. Before, the old frequency could stay for ten seconds or longer on a station that scrolls words through its RDS text.
+- Clearer messages when an update arrives damaged or a recording cannot be encoded.
+
 ## 0.3.49
 
 This release brings the Android app to the same features and version as BlindRadio for desktop.

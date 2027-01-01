@@ -37,6 +37,8 @@ Engine = `blindradio-core` from `serrebi/blindradio` main, git dep. No engine co
 - YouTube, Twitch: core `live_direct.rs` (cfg android in `live::lookup`). Nothing in this repo. Breaks = update its client version / Twitch query hash from yt-dlp `_base.py` / streamlink `twitch.py`. GPL extractors (NewPipeExtractor, rustypipe, youtubedl-android) rejected: app MIT.
 - Schedules: exact alarm only (USE_EXACT_ALARM 33+, SCHEDULE_EXACT_ALARM 31-32). Inexact alarm = FGS start DENIED from background, recording dies with process. Proven 2026-11-14 tablet.
 - `FavoritesSync.kt` = picked folder copied to `files/sync`, engine op `sync` merges there, own file copied back. Core `sync.rs` does the work.
+- Texts: Kotlin = `values/strings.xml` + `values-pl/strings.xml`, lint finds a missing one. Rust = `patois::t("...")`, `fill` for values, then `cargo run --example gen_pot` in `native/`, `msgmerge` into `native/po/pl.po` (`-C` desktop `pl.po`: core texts are shared). Language = `language` op, each activity start. New language: both files, `res/xml/locales.xml`.
+- Build against an unpushed desktop checkout: `[patch."https://git.serrebiradio.com/serrebi/blindradio"]` in a temporary `.cargo/config.toml` at the repo root. `native/.cargo/config.toml` is tracked, never overwrite it.
 - Deps never pinned (`*`). `cargo update` before release.
 
 ## Traps

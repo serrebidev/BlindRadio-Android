@@ -9,6 +9,8 @@
 
 mod lists;
 
+patois::embed_domain!();
+
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -447,11 +449,11 @@ impl Core {
 
 	/// The web receiver that is playing.
 	fn receiver(&self) -> Result<(Station, State), String> {
-		let st = self.tuner.playing().ok_or("No radio receiver is playing")?;
+		let st = self.tuner.playing().ok_or_else(|| patois::t("No radio receiver is playing"))?;
 		let state = receiver::state(&st.url)
-			.ok_or_else(|| if receiver::is_known(&st.url) { "Receiver not connected" } else { "No radio receiver is playing" })?;
+			.ok_or_else(|| if receiver::is_known(&st.url) { patois::t("Receiver not connected") } else { patois::t("No radio receiver is playing") })?;
 		if state.hz == 0 {
-			return Err("Receiver still connecting".into());
+			return Err(patois::t("Receiver still connecting"));
 		}
 		Ok((st.clone(), state))
 	}
@@ -462,13 +464,13 @@ impl Core {
 		self.halt();
 		let (st, mut state) = self.receiver()?;
 		if !state.tunable {
-			return Err(format!("This receiver does not let listeners tune. {}", state.summary()));
+			return Err(format!("{}. {}", patois::t("This receiver does not let listeners tune"), state.summary()));
 		}
 		let from = self.tuned_hz(&st, &state);
 		let hz = if let Some(text) = arg["text"].as_str() {
 			state.parse(text).ok_or_else(|| match state.other_band(text) {
-				Some(band) => format!("That frequency is in the band {}. Choose it with the Band button.", band.name),
-				None => format!("Enter a frequency within {}", state.range()),
+				Some(band) => fill(patois::t("That frequency is in the band {band}. Choose it with the Band button."), "band", &band.name),
+				None => fill(patois::t("Enter a frequency within {range}"), "range", state.range()),
 			})?
 		} else if let Some(hz) = arg["hz"].as_u64() {
 			hz
@@ -479,7 +481,7 @@ impl Core {
 		};
 		let mode = arg["mode"].as_str();
 		if !receiver::tune(&st.url, hz, mode) {
-			return Err("Receiver not connected".into());
+			return Err(patois::t("Receiver not connected"));
 		}
 		self.tuned = Some((st.url, hz, Instant::now()));
 		state.hz = hz;
@@ -498,7 +500,7 @@ impl Core {
 		let change = match name.as_str() {
 			"edges" => {
 				let end = |i: usize| value[i].as_str().unwrap_or_default();
-				let (low, high) = state.parse_edges(end(0), end(1)).ok_or("Enter a low cut and a higher high cut, in Hz")?;
+				let (low, high) = state.parse_edges(end(0), end(1)).ok_or_else(|| patois::t("Enter a low cut and a higher high cut, in Hz"))?;
 				Change::Edges(low, high)
 			}
 			"antenna" => Change::Antenna(at(value)?),
@@ -511,7 +513,7 @@ impl Core {
 			}
 			"programme" => Change::Programme(at(value)?),
 			"width" => Change::Width(match text {
-				Some(text) => Some(state.parse_width(text).ok_or("Enter a filter width from 0.05 kHz, or leave it blank for automatic")?),
+				Some(text) => Some(state.parse_width(text).ok_or_else(|| patois::t("Enter a filter width from 0.05 kHz, or leave it blank for automatic"))?),
 				None => None,
 			}),
 			"squelch" => Change::Squelch(value.as_i64().and_then(|v| i32::try_from(v).ok()).filter(|v| SQUELCH.contains(v))),
@@ -519,24 +521,24 @@ impl Core {
 			"tone" => Change::Tone(
 				text.and_then(|t| t.parse().ok())
 					.filter(|t| TONES.contains(t))
-					.ok_or_else(|| format!("Enter a tone from {} - {} Hz", TONES.start(), TONES.end()))?,
+					.ok_or_else(|| fill(patois::t("Enter a tone from {range} Hz"), "range", format!("{} - {}", TONES.start(), TONES.end())))?,
 			),
 			"mono" => Change::Mono(value.as_bool().unwrap_or_default()),
 			_ => return Err("change".into()),
 		};
-		receiver::change(&st.url, change).then_some(()).ok_or_else(|| "Receiver not connected".into())
+		receiver::change(&st.url, change).then_some(()).ok_or_else(|| patois::t("Receiver not connected"))
 	}
 
 	/// Stops a search. One for the best spot goes back to where it began. What to say.
-	fn halt(&mut self) -> Option<&'static str> {
+	fn halt(&mut self) -> Option<String> {
 		let Seeking { url, search, .. } = self.seeking.take()?;
 		Some(match search {
-			Search::Station(..) => "Seek stopped",
+			Search::Station(..) => patois::t("Seek stopped"),
 			Search::Spot { fine, filter } => {
 				drop(filter);
 				receiver::tune(&url, fine.from(), None);
 				self.tuned = Some((url, fine.from(), Instant::now()));
-				"Tuning stopped"
+				patois::t("Tuning stopped")
 			}
 		})
 	}
@@ -555,14 +557,14 @@ impl Core {
 		let stopped = self.halt();
 		if stopped.is_some() || what.is_null() {
 			let number = self.receiver().ok().map(|(st, r)| r.number(self.tuned_hz(&st, &r)));
-			return Ok(json!({ "text": stopped.unwrap_or("Seek stopped"), "number": number }));
+			return Ok(json!({ "text": stopped.unwrap_or_else(|| patois::t("Seek stopped")), "number": number }));
 		}
 		let (st, mut state) = self.receiver()?;
 		state.hz = self.tuned_hz(&st, &state);
 		let (search, text) = match what.as_bool() {
-			Some(up) => (Search::Station(Seek::new(up), up), "Seeking".to_string()),
+			Some(up) => (Search::Station(Seek::new(up), up), patois::t("Seeking")),
 			None => match Fine::new(&state) {
-				Some(fine) => (Search::Spot { fine, filter: Narrowed::new(&st.url) }, "Looking for the best spot".to_string()),
+				Some(fine) => (Search::Spot { fine, filter: Narrowed::new(&st.url) }, patois::t("Looking for the best spot")),
 				None => return Ok(json!({ "text": state.describe() })),
 			},
 		};
@@ -575,7 +577,7 @@ impl Core {
 		self.halt();
 		let (st, mut r) = self.receiver()?;
 		r.hz = self.tuned_hz(&st, &r);
-		Ok(r.saved(&st, r.link().ok_or("This receiver has no saved frequencies")?))
+		Ok(r.saved(&st, r.link().ok_or_else(|| patois::t("This receiver has no saved frequencies"))?))
 	}
 
 	/// From poll(): the next step of a search, once the receiver has been heard where it is.
@@ -624,10 +626,10 @@ impl Core {
 		now.hz = hz;
 		let text = found.map(|found| match (up, found) {
 			(Some(_), true) => now.describe(),
-			(Some(_), false) if ended => "No station found up to the end of the band".into(),
-			(Some(_), false) => "No station found, seek again to go on".into(),
-			(None, true) => format!("Best spot: {}", now.describe()),
-			(None, false) => format!("Already on the best spot: {}", now.describe()),
+			(Some(_), false) if ended => patois::t("No station found up to the end of the band"),
+			(Some(_), false) => patois::t("No station found, seek again to go on"),
+			(None, true) => fill(patois::t("Best spot: {frequency}"), "frequency", now.describe()),
+			(None, false) => fill(patois::t("Already on the best spot: {frequency}"), "frequency", now.describe()),
 		});
 		out.push(json!({ "k": "seek", "number": now.number(hz), "text": text }));
 		match found {
@@ -646,8 +648,8 @@ impl Core {
 	fn status_line(&self) -> String {
 		let Some(st) = self.tuner.playing() else {
 			return match self.tuner.recording_station() {
-				Some(recorded) => format!("Stopped, recording {}", recorded.name),
-				None => "Stopped".into(),
+				Some(recorded) => fill(patois::t("Stopped, recording {station}"), "station", &recorded.name),
+				None => patois::t("Stopped"),
 			};
 		};
 		let mut line = st.name.clone();
@@ -660,25 +662,25 @@ impl Core {
 		}
 		if let Some((buffer, status)) = self.tuner.shift() {
 			if status.paused.load(Ordering::Relaxed) {
-				tail.push("paused".into());
+				tail.push(patois::t("paused"));
 			}
 			let behind = status.behind_seconds(&buffer);
 			if behind >= 1.0 {
-				tail.push(format!("{} behind live", fmt_dur(behind)));
+				tail.push(fill(patois::t("{time} behind live"), "time", fmt_dur(behind)));
 			}
 		}
 		if self.tuner.is_recording() {
-			let what = if self.tuner.recording_paused() { "recording paused" } else { "recording" };
+			let what = if self.tuner.recording_paused() { patois::t("recording paused") } else { patois::t("recording") };
 			tail.push(match self.tuner.recording_station().filter(|_| self.tuner.recording_is_background()) {
 				Some(recorded) => format!("{what} {}", recorded.name),
-				None => what.into(),
+				None => what,
 			});
 		}
 		if let Some(f) = self.tuner.format() {
 			let ch = match f.channels {
-				1 => "mono".to_string(),
-				2 => "stereo".to_string(),
-				n => format!("{n} channels"),
+				1 => patois::t("mono"),
+				2 => patois::t("stereo"),
+				n => fill(patois::t("{n} channels"), "n", n),
 			};
 			let khz = f.sample_rate as f32 / 1000.0;
 			tail.push(match f.bitrate_kbps {
@@ -687,7 +689,7 @@ impl Core {
 			});
 		}
 		if let Some(left) = self.sleep.remaining(Instant::now()) {
-			tail.push(format!("sleep in {}", fmt_dur(left.as_secs_f32())));
+			tail.push(fill(patois::t("sleep in {time}"), "time", fmt_dur(left.as_secs_f32())));
 		}
 		if tail.is_empty() { line } else { format!("{line}, {}", tail.join(", ")) }
 	}
@@ -700,27 +702,27 @@ impl Core {
 				lines.push(format!("{label}: {v}"));
 			}
 		};
-		add("Info", s.info.clone());
-		add("Slogan", d.slogan.clone());
-		add("Genre", d.genre.clone());
-		add("Country", d.country.clone());
-		add("Location", d.location.clone());
-		add("Language", d.language.clone());
-		add("Call sign", d.call_sign.clone());
-		add("Antenna", d.antenna.clone());
-		add("Equipment", d.equipment.clone());
-		add("About", d.about.clone());
+		add(&patois::t("Info"), s.info.clone());
+		add(&patois::t("Slogan"), d.slogan.clone());
+		add(&patois::t("Genre"), d.genre.clone());
+		add(&patois::t("Country"), d.country.clone());
+		add(&patois::t("Location"), d.location.clone());
+		add(&patois::t("Language"), d.language.clone());
+		add(&patois::t("Call sign"), d.call_sign.clone());
+		add(&patois::t("Antenna"), d.antenna.clone());
+		add(&patois::t("Equipment"), d.equipment.clone());
+		add(&patois::t("About"), d.about.clone());
 		let playing_here = self.tuner.playing().is_some_and(|p| p.id == s.id);
 		match self.tuner.format().filter(|_| playing_here) {
 			Some(f) => add(
-				"Format",
+				&patois::t("Format"),
 				Some(match f.bitrate_kbps {
-					Some(k) => format!("{} {k}k, {} Hz, {} channels", f.codec, f.sample_rate, f.channels),
-					None => format!("{}, {} Hz, {} channels", f.codec, f.sample_rate, f.channels),
+					Some(k) => format!("{} {k}k, {} Hz, {}", f.codec, f.sample_rate, fill(patois::t("{n} channels"), "n", f.channels)),
+					None => format!("{}, {} Hz, {}", f.codec, f.sample_rate, fill(patois::t("{n} channels"), "n", f.channels)),
 				}),
 			),
 			None => add(
-				"Format",
+				&patois::t("Format"),
 				d.codec.clone().map(|c| match d.bitrate_kbps {
 					Some(k) => format!("{c} {k}k"),
 					None => c,
@@ -728,12 +730,12 @@ impl Core {
 			),
 		}
 		if playing_here {
-			add("Now playing", self.tuner.heard_title().or_else(|| self.song.clone()));
+			add(&patois::t("Now playing"), self.tuner.heard_title().or_else(|| self.song.clone()));
 		}
-		add("Unavailable", d.unavailable.clone());
-		add("Homepage", d.homepage.clone());
-		add("Source", Some(s.source.label().to_string()));
-		add("Address", Some(s.url.clone()));
+		add(&patois::t("Unavailable"), d.unavailable.clone());
+		add(&patois::t("Homepage"), d.homepage.clone());
+		add(&patois::t("Source"), Some(s.source.label().to_string()));
+		add(&patois::t("Address"), Some(s.url.clone()));
 		lines.join("\n")
 	}
 
@@ -776,7 +778,7 @@ impl Core {
 	/// Ends the recording, if any: what to say about it.
 	fn finish_recording(&mut self) -> Option<String> {
 		match self.tuner.stop_recording()? {
-			Ok(path) => Some(format!("Recording saved: {}", path.display())),
+			Ok(path) => Some(fill(patois::t("Recording saved: {path}"), "path", path.display())),
 			Err(e) => Some(e.to_string()),
 		}
 	}
@@ -788,7 +790,7 @@ impl Core {
 		{
 			let paused = status.paused.load(Ordering::Relaxed);
 			self.tuner.shift_pause(!paused);
-			self.say_status(out, if paused { "Resumed" } else { "Paused" });
+			self.say_status(out, &if paused { patois::t("Resumed") } else { patois::t("Paused") });
 			return;
 		}
 		if self.tuner.playing().is_some() {
@@ -798,7 +800,7 @@ impl Core {
 		} else if let Some(st) = self.remembered.clone() {
 			self.play(&st, out);
 		} else {
-			say(out, "Nothing to play".into());
+			say(out, patois::t("Nothing to play"));
 		}
 	}
 
@@ -814,7 +816,7 @@ impl Core {
 		for line in new {
 			let refused = line.name.is_empty();
 			let (text, wanted) = if line.own {
-				("Message sent".into(), self.settings.announce_actions)
+				(patois::t("Message sent"), self.settings.announce_actions)
 			} else {
 				(line.label(), refused || self.settings.announce_chat)
 			};
@@ -831,12 +833,12 @@ impl Core {
 	}
 
 	fn behind_text(behind: f32) -> String {
-		if behind >= 1.0 { format!("{} behind live", fmt_dur(behind)) } else { "Live".into() }
+		if behind >= 1.0 { fill(patois::t("{time} behind live"), "time", fmt_dur(behind)) } else { patois::t("Live") }
 	}
 
 	fn seek(&mut self, out: &mut Vec<Value>, direction: i32) {
 		let Some((buffer, status)) = self.tuner.shift() else {
-			return say(out, "No time-shift buffer".into());
+			return say(out, patois::t("No time-shift buffer"));
 		};
 		let step = i32::try_from(self.settings.timeshift.seek_step_seconds).unwrap_or(15);
 		let before = status.behind_seconds(&buffer);
@@ -854,18 +856,18 @@ impl Core {
 			}
 			Jump::Live => {
 				self.tuner.shift_live();
-				say(out, "Live".into());
+				say(out, patois::t("Live"));
 			}
-			Jump::Nowhere if self.tuner.segments().is_empty() => say(out, "No songs in the buffer".into()),
-			Jump::Nowhere if forward => say(out, "No next song".into()),
-			Jump::Nowhere => say(out, "No previous song".into()),
+			Jump::Nowhere if self.tuner.segments().is_empty() => say(out, patois::t("No songs in the buffer")),
+			Jump::Nowhere if forward => say(out, patois::t("No next song")),
+			Jump::Nowhere => say(out, patois::t("No previous song")),
 		}
 	}
 
 	fn played_step(&mut self, out: &mut Vec<Value>, delta: i32) {
 		let next = self.played_at.map_or(-1, |at| at as i32 + delta);
 		if next < 0 || next as usize >= self.played.len() {
-			return say(out, (if delta < 0 { "No earlier station" } else { "No later station" }).into());
+			return say(out, if delta < 0 { patois::t("No earlier station") } else { patois::t("No later station") });
 		}
 		self.played_at = Some(next as usize);
 		let st = self.played[next as usize].clone();
@@ -881,11 +883,11 @@ impl Core {
 			return;
 		}
 		if self.tuner.playing().is_none() {
-			return say(out, "Nothing to record".into());
+			return say(out, patois::t("Nothing to record"));
 		}
 		let song = self.tuner.heard_title().or_else(|| self.song.clone());
 		match self.tuner.start_recording(song.as_deref()) {
-			Ok(_) => say(out, "Recording".into()),
+			Ok(_) => say(out, patois::t("Recording")),
 			Err(e) => say(out, e.to_string()),
 		}
 	}
@@ -901,10 +903,10 @@ impl Core {
 
 	/// The whole time-shift buffer to a WAV in the recordings folder, in 30-second pieces.
 	fn save_buffer(&self) -> Result<PathBuf, String> {
-		let station = self.tuner.playing().ok_or("No buffer")?;
-		let (buffer, _) = self.tuner.shift().ok_or("No buffer")?;
+		let station = self.tuner.playing().ok_or_else(|| patois::t("No buffer"))?;
+		let (buffer, _) = self.tuner.shift().ok_or_else(|| patois::t("No buffer"))?;
 		if buffer.buffered_seconds() < 1.0 {
-			return Err("No buffer".into());
+			return Err(patois::t("No buffer"));
 		}
 		let mut save = WavSave::create(&self.record_dir(), &station.name, buffer.rate()).map_err(|e| e.to_string())?;
 		let (start, edge) = (buffer.start(), buffer.live_edge());
@@ -927,17 +929,17 @@ impl Core {
 		let segments = match which {
 			Some(w) => match self.tuner.segment(w) {
 				Some(s) => vec![s],
-				None => return say(out, "No such song in the buffer".into()),
+				None => return say(out, patois::t("No such song in the buffer")),
 			},
 			None => self.tuner.segments(),
 		};
 		if segments.is_empty() {
-			return say(out, "No songs in the buffer".into());
+			return say(out, patois::t("No songs in the buffer"));
 		}
 		let Some(writer) = self.tuner.segment_writer() else {
-			return say(out, "No songs in the buffer".into());
+			return say(out, patois::t("No songs in the buffer"));
 		};
-		say(out, format!("Saving {} song{}", segments.len(), if segments.len() == 1 { "" } else { "s" }));
+		say(out, fill(patois::nt("Saving {n} song", "Saving {n} songs", segments.len() as u64), "n", segments.len()));
 		self.spawn(async move {
 			let done = tokio::task::spawn_blocking(move || writer.write(&segments).map_err(|e| e.to_string()))
 				.await
@@ -947,7 +949,7 @@ impl Core {
 				Ok(paths) => json!({
 					"k": "saved",
 					"paths": paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
-					"text": format!("Saved {} song{}", paths.len(), if paths.len() == 1 { "" } else { "s" }),
+					"text": fill(patois::nt("Saved {n} song", "Saved {n} songs", paths.len() as u64), "n", paths.len()),
 				}),
 				Err(e) => json!({ "k": "say", "text": e }),
 			})
@@ -978,7 +980,7 @@ impl Core {
 				if !self.sched_fired.insert((entry.id.clone(), occ)) {
 					continue;
 				}
-				say(out, format!("Alarm: {}", entry.station.name));
+				say(out, fill(patois::t("Alarm: {station}"), "station", &entry.station.name));
 				self.play(&entry.station, out);
 				self.once_done(&entry.id);
 				continue;
@@ -988,15 +990,15 @@ impl Core {
 				continue;
 			}
 			if self.tuner.is_recording() {
-				warn(out, "Scheduled recording skipped: already recording");
+				warn(out, &patois::t("Scheduled recording skipped: already recording"));
 				continue;
 			}
 			match self.tuner.start_background_recording(&entry.station) {
 				Ok(_) => {
-					say(out, format!("Scheduled recording started: {}", entry.station.name));
+					say(out, fill(patois::t("Scheduled recording started: {station}"), "station", &entry.station.name));
 					self.sched_active = Some((entry.id.clone(), occ));
 				}
-				Err(e) => warn(out, &format!("Scheduled recording failed: {e}")),
+				Err(e) => warn(out, &fill(patois::t("Scheduled recording failed: {error}"), "error", e)),
 			}
 			break;
 		}
@@ -1010,13 +1012,13 @@ impl Core {
 		}
 		if self.settings.sleep_action != SleepAction::Close {
 			if playing {
-				say(out, "Sleep timer: stopped".into());
+				say(out, patois::t("Sleep timer: stopped"));
 			}
 		} else if self.tuner.is_recording() {
-			warn(out, "Sleep timer: still recording, BlindRadio stays open");
+			warn(out, &patois::t("Sleep timer: still recording, BlindRadio stays open"));
 		} else if playing {
 			self.sleep_acts = Some(now + SLEEP_WARNING);
-			warn(out, "Sleep timer: BlindRadio closes in 15 seconds. To cancel, open Menu, Sound, Sleep timer, Off.");
+			warn(out, &patois::t("Sleep timer: BlindRadio closes in 15 seconds. To cancel, open Menu, Sound, Sleep timer, Off."));
 		}
 	}
 
@@ -1085,7 +1087,7 @@ impl Core {
 						self.settings.last_station = Some(st);
 						self.save_library();
 						self.save_settings();
-						self.say_status(&mut out, "Playing");
+						self.say_status(&mut out, &patois::t("Playing"));
 					}
 					self.refresh_sound();
 				}
@@ -1111,15 +1113,15 @@ impl Core {
 						self.playing_since = None;
 					}
 					let unavailable = self.tuner.playing().filter(|p| p.id == station_id).and_then(|p| p.details.unavailable.clone());
-					say(&mut out, format!("Failed: {name}: {}", unavailable.unwrap_or(reason)))
+					say(&mut out, fill(fill(patois::t("Failed: {name}: {reason}"), "reason", unavailable.unwrap_or(reason)), "name", name))
 				}
 				TunerEvent::Reconnecting { station_id } if here(&station_id) => {
-					say(&mut out, "Connection lost. Reconnecting.".into())
+					say(&mut out, patois::t("Connection lost. Reconnecting."))
 				}
-				TunerEvent::Reconnected { station_id } if here(&station_id) => say(&mut out, "Reconnected".into()),
-				TunerEvent::RecordingFailed { .. } => warn(&mut out, "The recorded station's stream was lost. The recording ended and was saved."),
-				TunerEvent::RecordingError(error) => warn(&mut out, &format!("Recording problem: {error}")),
-				TunerEvent::RecognitionError(error) => say(&mut out, format!("Song recognition failed: {error}")),
+				TunerEvent::Reconnected { station_id } if here(&station_id) => say(&mut out, patois::t("Reconnected")),
+				TunerEvent::RecordingFailed { .. } => warn(&mut out, &patois::t("The recorded station's stream was lost. The recording ended and was saved.")),
+				TunerEvent::RecordingError(error) => warn(&mut out, &fill(patois::t("Recording problem: {error}"), "error", error)),
+				TunerEvent::RecognitionError(error) => say(&mut out, fill(patois::t("Song recognition failed: {error}"), "error", error)),
 				_ => {}
 			}
 		}
@@ -1130,7 +1132,7 @@ impl Core {
 				&& let Some(done) = self.tuner.split_recording(song)
 			{
 				match done {
-					Ok(path) => saved_event(&mut out, &format!("Recording saved: {}", path.display())),
+					Ok(path) => saved_event(&mut out, &fill(patois::t("Recording saved: {path}"), "path", path.display())),
 					Err(e) => say(&mut out, e.to_string()),
 				}
 			}
@@ -1148,11 +1150,11 @@ impl Core {
 						out.push(json!({ "k": "lists" }));
 					}
 					if quiet && report.added > 0 {
-						say(&mut out, format!("SerrebiRadio: {} new stations", report.added));
+						say(&mut out, fill(patois::t("SerrebiRadio: {n} new stations"), "n", report.added));
 					}
 				}
 				Done::Starter(Ok(None), _) => {}
-				Done::Starter(Err(e), false) => say(&mut out, format!("Starter list not loaded: {e}")),
+				Done::Starter(Err(e), false) => say(&mut out, fill(patois::t("Starter list not loaded: {error}"), "error", e)),
 				Done::Starter(Err(_), true) => {}
 				Done::Filed(at, folder, got) => {
 					let text = self.filed(at, folder, got);
@@ -1184,7 +1186,7 @@ impl Core {
 		if self.sleep_acts.take_if(|at| now >= *at).is_some() {
 			// A recording that began since the warning is kept.
 			if self.tuner.is_recording() {
-				warn(&mut out, "Sleep timer: still recording, BlindRadio stays open");
+				warn(&mut out, &patois::t("Sleep timer: still recording, BlindRadio stays open"));
 			} else {
 				self.stop();
 				out.push(json!({ "k": "close" }));
@@ -1199,8 +1201,8 @@ impl Core {
 		if now.duration_since(self.last_device_poll) >= DEVICE_POLL {
 			self.last_device_poll = now;
 			match self.output.borrow_mut().poll_devices(&output_devices) {
-				Some(DeviceEvent::Lost) => say(&mut out, "Audio device lost".into()),
-				Some(DeviceEvent::Back(name)) => say(&mut out, format!("Using {name}")),
+				Some(DeviceEvent::Lost) => say(&mut out, patois::t("Audio device lost")),
+				Some(DeviceEvent::Back(name)) => say(&mut out, fill(patois::t("Using {device}"), "device", name)),
 				None => {}
 			}
 		}
@@ -1326,7 +1328,7 @@ impl Core {
 			"live" => {
 				self.tuner.shift_live();
 				if self.tuner.shift().is_some() {
-					self.say_status(&mut out, "Live");
+					self.say_status(&mut out, &patois::t("Live"));
 				}
 				said(out)
 			}
@@ -1373,7 +1375,7 @@ impl Core {
 				let minutes = arg.as_u64().unwrap_or(0) as u32;
 				self.sleep_acts = None;
 				let text = if minutes == 0 { self.sleep.cancel() } else { self.sleep.set(minutes, Instant::now()) };
-				json!(if minutes > 0 && self.settings.sleep_action == SleepAction::Close { format!("{text}: Close BlindRadio") } else { text })
+				json!(if minutes > 0 && self.settings.sleep_action == SleepAction::Close { format!("{text}: {}", patois::t("Close BlindRadio")) } else { text })
 			}
 			"record" => {
 				self.record(&mut out);
@@ -1381,11 +1383,11 @@ impl Core {
 			}
 			"record_pause" => {
 				if !self.tuner.is_recording() {
-					say(&mut out, "Not recording".into());
+					say(&mut out, patois::t("Not recording"));
 				} else {
 					let pause = !self.tuner.recording_paused();
 					self.tuner.set_recording_paused(pause);
-					say(&mut out, (if pause { "Recording paused" } else { "Recording resumed" }).into());
+					say(&mut out, if pause { patois::t("Recording paused") } else { patois::t("Recording resumed") });
 				}
 				said(out)
 			}
@@ -1396,7 +1398,7 @@ impl Core {
 			}
 			"save_buffer" => {
 				match self.save_buffer() {
-					Ok(p) => saved_event(&mut out, &format!("Buffer saved: {}", p.display())),
+					Ok(p) => saved_event(&mut out, &fill(patois::t("Buffer saved: {path}"), "path", p.display())),
 					Err(e) => say(&mut out, e),
 				}
 				said(out)
@@ -1533,7 +1535,7 @@ impl Core {
 				Value::Null
 			}
 			// A frequency to ask somebody else for.
-			"chat_wish" => json!(self.receiver()?.1.wish(arg.as_str().unwrap_or_default()).ok_or("Enter a frequency")?),
+			"chat_wish" => json!(self.receiver()?.1.wish(arg.as_str().unwrap_or_default()).ok_or_else(|| patois::t("Enter a frequency"))?),
 			"receiver_seek" => self.seek_receiver(&arg)?,
 			// What is scheduled on the frequencies the playing receiver covers.
 			"frequencies" => {
@@ -1551,7 +1553,7 @@ impl Core {
 								.collect();
 							json!({ "k": "frequencies", "seq": seq, "count": found.len(), "rows": rows })
 						}
-						Err(e) => json!({ "k": "frequencies", "seq": seq, "error": format!("Schedules not loaded: {e}") }),
+						Err(e) => json!({ "k": "frequencies", "seq": seq, "error": fill(patois::t("Schedules not loaded: {error}"), "error", e) }),
 					})
 				});
 				Value::Null
@@ -1589,7 +1591,7 @@ impl Core {
 			}
 			"replace_stream" => {
 				let original = station(&arg["original"])?;
-				let url = arg["url"].as_str().filter(|url| !url.is_empty()).ok_or("No stream address")?;
+				let url = arg["url"].as_str().filter(|url| !url.is_empty()).ok_or_else(|| patois::t("No stream address"))?;
 				let mut library = self.library.clone();
 				let changed = library.replace_station_url(&original.id, &original.url, url);
 				if changed {
@@ -1628,7 +1630,7 @@ impl Core {
 				let token = arg["token"].as_str().unwrap_or_default().to_string();
 				self.spawn(async move {
 					let text = match blindradio_core::scrobble::listenbrainz_user(server.as_deref(), &token).await {
-						Ok(user) => format!("ListenBrainz token works, user {user}"),
+						Ok(user) => fill(patois::t("ListenBrainz token works, user {user}"), "user", user),
 						Err(e) => format!("ListenBrainz: {e}"),
 					};
 					Done::Out(json!({ "k": "say", "text": text }))
@@ -1638,7 +1640,7 @@ impl Core {
 			"eq_save" => {
 				let name = arg.as_str().unwrap_or_default().trim().to_string();
 				if name.is_empty() {
-					return Err("no name".into());
+					return Err(patois::t("No name"));
 				}
 				let eq = &mut self.settings.eq;
 				let saved = blindradio_core::settings::SavedEqPreset {
@@ -1667,7 +1669,7 @@ impl Core {
 			"eq_apply_saved" => {
 				let name = arg.as_str().unwrap_or_default();
 				let eq = &mut self.settings.eq;
-				let p = eq.saved.iter().find(|p| p.name == name).cloned().ok_or("no such preset")?;
+				let p = eq.saved.iter().find(|p| p.name == name).cloned().ok_or_else(|| patois::t("No such preset"))?;
 				eq.bands = p.bands;
 				eq.preamp_db = p.preamp_db;
 				eq.preamp_enabled = p.preamp_enabled;
@@ -1721,9 +1723,9 @@ impl Core {
 				let sources = self.sources.clone();
 				self.spawn(async move {
 					Done::Out(match sources.tree_up_to(&id, sort, ADD_CAP).await {
-						Ok((stations, folders)) if stations.is_empty() && folders.is_empty() => json!({ "k": "say", "text": "Nothing to export" }),
+						Ok((stations, folders)) if stations.is_empty() && folders.is_empty() => json!({ "k": "say", "text": patois::t("Nothing to export") }),
 						Ok((stations, folders)) => json!({ "k": "browse_export", "name": name, "text": import::m3u_tree_text(&stations, &folders) }),
-						Err(e) => json!({ "k": "say", "text": format!("Not exported: {e}") }),
+						Err(e) => json!({ "k": "say", "text": fill(patois::t("Not exported: {error}"), "error", e) }),
 					})
 				});
 				Value::Null
@@ -1740,6 +1742,11 @@ impl Core {
 			}
 			"starter" => {
 				self.get_starter();
+				Value::Null
+			}
+			"language" => {
+				patois::set_locale(arg.as_str().unwrap_or_default());
+				self.library.ensure_custom();
 				Value::Null
 			}
 			"settings" => serde_json::to_value(&self.settings).map_err(|e| e.to_string())?,
@@ -1817,7 +1824,7 @@ impl Core {
 			}
 			"schedule_set" => {
 				let e: ScheduledRecording = serde_json::from_value(arg).map_err(|e| e.to_string())?;
-				let old = self.settings.schedules.iter_mut().find(|old| old.id == e.id).ok_or("no such schedule")?;
+				let old = self.settings.schedules.iter_mut().find(|old| old.id == e.id).ok_or_else(|| patois::t("No such schedule"))?;
 				*old = e;
 				self.save_settings();
 				Value::Null
@@ -1857,6 +1864,11 @@ impl Core {
 	}
 }
 
+/// Puts a value into a translated text: `{name}` in it.
+fn fill(text: String, name: &str, value: impl std::fmt::Display) -> String {
+	text.replace(&format!("{{{name}}}"), &value.to_string())
+}
+
 fn say(out: &mut Vec<Value>, text: String) {
 	out.push(json!({ "k": "say", "text": text }));
 }
@@ -1868,7 +1880,8 @@ fn warn(out: &mut Vec<Value>, text: &str) {
 
 /// A file was written: said, and Android's media index learns of it.
 fn saved_event(out: &mut Vec<Value>, text: &str) {
-	let path = text.split_once(": ").map(|(_, p)| p.to_string());
+	// The words before it depend on the language.
+	let path = text.find('/').map(|at| text[at..].to_string());
 	out.push(json!({ "k": "saved", "text": text, "paths": path.into_iter().collect::<Vec<_>>() }));
 }
 
@@ -2001,7 +2014,7 @@ fn panic_text(e: Box<dyn std::any::Any + Send>) -> String {
 		.unwrap_or_else(|| "engine panic".into())
 }
 
-/// `Native.init(context, dataDir)`: the engine handle, or 0 with nothing started.
+/// `Native.init(context, dataDir, language)`, such as `pl-PL`: the engine handle, or 0 with nothing started.
 ///
 /// # Safety
 /// Called by the JVM only, on the main thread.
@@ -2011,6 +2024,7 @@ pub unsafe extern "system" fn Java_dev_serrebi_blindradio_Native_init(
 	_class: Obj,
 	context: Obj,
 	dir: Obj,
+	language: Obj,
 ) -> i64 {
 	unsafe {
 		// cpal asks Android's AudioManager for devices through this context.
@@ -2023,6 +2037,8 @@ pub unsafe extern "system" fn Java_dev_serrebi_blindradio_Native_init(
 			ndk_context::initialize_android_context(vm, global_ref(env, context));
 		});
 		let dir = PathBuf::from(String::from_utf8_lossy(&read_bytes(env, dir)).into_owned());
+		patois::set_default_domain(env!("CARGO_PKG_NAME"));
+		patois::set_locale(&String::from_utf8_lossy(&read_bytes(env, language)));
 		match catch_unwind(|| Core::new(&dir)) {
 			Ok(Ok(core)) => Box::into_raw(Box::new(core)) as i64,
 			_ => 0,
@@ -2096,13 +2112,13 @@ fn receiver_json(r: &State) -> Value {
 		"directory": !r.kind.is_shared() && r.low_hz < SHORTWAVE_END,
 		"savable": r.link().is_some(),
 		"mode": r.mode.map(|m| m.id),
-		"modes": r.modes.iter().map(|m| json!({ "id": m.id, "name": m.label })).collect::<Vec<_>>(),
+		"modes": r.modes.iter().map(|m| json!({ "id": m.id, "name": m.label() })).collect::<Vec<_>>(),
 		"steps": r.steps(),
 		"widths": r.widths().into_iter().map(width_text).collect::<Vec<_>>(),
 		"width": r.chosen_width().map(width_text),
 		"squelches": if r.kind == Kind::OpenWebRx { SQUELCH.step_by(5).collect() } else { Vec::new() },
 		"squelch": r.squelch,
-		"decoders": r.decoders.iter().map(|d| json!({ "id": d.id, "name": d.label })).collect::<Vec<_>>(),
+		"decoders": r.decoders.iter().map(|d| json!({ "id": d.id, "name": d.label() })).collect::<Vec<_>>(),
 		"decoder": r.decoder.map(|d| d.id),
 		"tone": r.tone,
 		"decoded": r.text,
@@ -2162,6 +2178,12 @@ mod tests {
 		let kept = keep_own(Settings { fm_sound: false, ..Settings::default() }, &now);
 		assert!(!kept.fm_sound);
 		assert_eq!((kept.schedules.len(), kept.volume), (1, 0.5));
+	}
+
+	/// Without it the app is English whatever the phone is set to.
+	#[test]
+	fn polish_is_in_the_library() {
+		assert!(patois::available_locales(env!("CARGO_PKG_NAME")).contains(&"pl"));
 	}
 
 	#[test]

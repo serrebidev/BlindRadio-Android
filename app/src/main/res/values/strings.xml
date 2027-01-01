@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">BlindRadio</string>
+    <string name="app_name" translatable="false">BlindRadio</string>
     <string name="lists">Lists</string>
     <string name="search">Search</string>
     <string name="browse">Browse</string>
@@ -205,10 +205,10 @@
     <string name="default_sort">Directory\'s own</string>
     <string name="search_now">Search now</string>
     <string name="about_text">BlindRadio for Android %s\n\nThe BlindRadio engine, made for screen readers.\nMIT license.\n\nAuthor: serrebidev.</string>
-    <string name="about_github">GitHub: serrebidev/BlindRadio-Android</string>
-    <string name="about_forgejo">Forgejo: serrebi/BlindRadio-Android</string>
+    <string name="about_github" translatable="false">GitHub: serrebidev/BlindRadio-Android</string>
+    <string name="about_forgejo" translatable="false">Forgejo: serrebi/BlindRadio-Android</string>
     <string name="about_projects">Projects: projects.serrebiradio.com</string>
-    <string name="about_telegram">Telegram: SerrebiProjects</string>
+    <string name="about_telegram" translatable="false">Telegram: SerrebiProjects</string>
     <string name="about_credits">Full credits</string>
     <string name="update_checking">Checking for updates</string>
     <string name="update_none">Up to date at %s</string>
@@ -367,4 +367,10 @@
     <string name="directory_none">Nothing found</string>
     <string name="directory_first">First %1$d of %2$d found, from EiBi</string>
     <string name="directory_found">%d found, from EiBi</string>
+    <string name="imported">Imported</string>
+    <string name="folder_not_found">Folder not found</string>
+    <string name="file_not_readable">File not readable</string>
+    <string name="folder_not_writable">Folder not writable</string>
+    <string name="update_damaged">The downloaded file is not the one released</string>
+    <string name="no_audio_output">no audio output</string>
 </resources>

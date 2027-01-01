@@ -8,13 +8,13 @@ android {
         // Android 10 (TV and phone) through Android 17.
         minSdk = 29
         targetSdk = 37
-        versionCode = 33
-        versionName = "0.3.49"
+        versionCode = 34
+        versionName = "0.3.50"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
     ndkVersion = "27.3.13750724"
     compileOptions { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
-    // English-only first release; ChromeOS is not a target.
+    // ChromeOS is not a target.
     lint { disable += setOf("SetTextI18n", "ChromeOsAbiSupport") }
     // CI points at the owner's key file: the runner's Android home is not ~/.android, so the
     // default debug key there is a fresh one that cannot update installed copies.

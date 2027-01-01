@@ -152,17 +152,20 @@ name = "blindradio-android"
 version = "0.1.0"
 dependencies = [
  "blindradio-core",
+ "blindradio-po",
  "crossbeam-channel",
  "ndk-context",
  "parking_lot 0.13.0",
+ "patois",
+ "patois-build",
  "serde_json",
  "tokio",
 ]
 
 [[package]]
 name = "blindradio-core"
-version = "0.3.48"
-source = "git+https://git.serrebiradio.com/serrebi/blindradio?branch=main#23f17f664d840a55f48f523643a7f525140122a4"
+version = "0.3.49"
+source = "git+https://git.serrebiradio.com/serrebi/blindradio?branch=main#02b2ae31b4ebee1424c9de91d58273363595d5cf"
 dependencies = [
  "aes",
  "base64",
@@ -183,6 +186,7 @@ dependencies = [
  "oxideav-core",
  "oxideav-mp2",
  "parking_lot 0.13.0",
+ "patois",
  "percent-encoding",
  "quick-xml",
  "reqwest",
@@ -202,6 +206,14 @@ dependencies = [
  "uuid",
  "webpki-root-certs",
  "zip",
+]
+
+[[package]]
+name = "blindradio-po"
+version = "0.3.49"
+source = "git+https://git.serrebiradio.com/serrebi/blindradio?branch=main#02b2ae31b4ebee1424c9de91d58273363595d5cf"
+dependencies = [
+ "patois-build",
 ]
 
 [[package]]
@@ -1128,6 +1140,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "inventory"
+version = "0.3.29"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "788ca6fc4011e5807409aa60950a718845b4e834e6d6aa65163a23a576bc6a41"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
 name = "ipnet"
 version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1792,6 +1813,36 @@ dependencies = [
  "redox_syscall 0.9.5",
  "smallvec",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "patois"
+version = "0.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b72128cb4b0781eb385d0d97364376380f852337833a8db1f4ae054d0026aec4"
+dependencies = [
+ "inventory",
+ "patois-macros",
+ "sys-locale",
+]
+
+[[package]]
+name = "patois-build"
+version = "0.1.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2470fefdad3ea533eb4847c9c6017b24fe75c13155a07a4f2d147c234f6a81b2"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "patois-macros"
+version = "0.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76e924bc5d3bff22fe4cccc1a7cbc5d15b1ed73443545cf447b4a1a92abc79ef"
+dependencies = [
+ "proc-macro2",
+ "quote",
 ]
 
 [[package]]
@@ -2774,6 +2825,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.15",
+]
+
+[[package]]
+name = "sys-locale"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

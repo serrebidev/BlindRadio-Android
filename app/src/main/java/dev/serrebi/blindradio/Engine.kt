@@ -14,7 +14,7 @@ import org.json.JSONObject
 object Native {
     init { System.loadLibrary("blindradio_android") }
 
-    @JvmStatic external fun init(context: Context, dir: ByteArray): Long
+    @JvmStatic external fun init(context: Context, dir: ByteArray, language: ByteArray): Long
 
     @JvmStatic external fun call(handle: Long, op: ByteArray, arg: ByteArray): ByteArray
 }
@@ -64,15 +64,22 @@ object Engine {
 
     /** Null on success, else why the engine could not start. */
     fun start(context: Context): String? {
-        if (handle != 0L) return null
+        if (handle != 0L) {
+            // It may have been changed since.
+            call("language", language(context))
+            return null
+        }
         app = context.applicationContext
         return try {
-            handle = Native.init(context.applicationContext, context.filesDir.path.toByteArray())
-            if (handle == 0L) "no audio output" else { reloadSettings(); null }
+            handle = Native.init(context.applicationContext, context.filesDir.path.toByteArray(), language(context).toByteArray())
+            if (handle == 0L) context.getString(R.string.no_audio_output) else { reloadSettings(); null }
         } catch (e: Throwable) {
             e.message ?: e.toString()
         }
     }
+
+    /** The one the screens are in. */
+    private fun language(context: Context) = context.resources.configuration.locales[0].toLanguageTag()
 
     val started get() = handle != 0L
 
