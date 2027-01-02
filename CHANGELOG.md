@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.51
+
+- Added Sportschau live under Networks, German. Each Bundesliga division has a Konferenz stream and nine individual match streams.
+
 ## 0.3.50
 
 - New: BlindRadio is in Polish on a phone or TV set to Polish: every screen, and everything it says. On Android 13 and later you can pick the language in the system settings, Apps, BlindRadio, Language. Names that come from a directory or a station stay as they are there.

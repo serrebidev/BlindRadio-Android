@@ -164,8 +164,8 @@ dependencies = [
 
 [[package]]
 name = "blindradio-core"
-version = "0.3.49"
-source = "git+https://git.serrebiradio.com/serrebi/blindradio?branch=main#02b2ae31b4ebee1424c9de91d58273363595d5cf"
+version = "0.3.50"
+source = "git+https://git.serrebiradio.com/serrebi/blindradio?branch=main#b4d7e40e9b53440e06d310951f44633ee0006e8a"
 dependencies = [
  "aes",
  "base64",
@@ -199,7 +199,7 @@ dependencies = [
  "symphonia",
  "symphonia-adapter-fdk-aac",
  "symphonia-adapter-libopus",
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
  "tokio",
  "tokio-tungstenite",
  "unicode-normalization",
@@ -210,8 +210,8 @@ dependencies = [
 
 [[package]]
 name = "blindradio-po"
-version = "0.3.49"
-source = "git+https://git.serrebiradio.com/serrebi/blindradio?branch=main#02b2ae31b4ebee1424c9de91d58273363595d5cf"
+version = "0.3.50"
+source = "git+https://git.serrebiradio.com/serrebi/blindradio?branch=main#b4d7e40e9b53440e06d310951f44633ee0006e8a"
 dependencies = [
  "patois-build",
 ]
@@ -1224,7 +1224,7 @@ dependencies = [
  "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
  "windows-link 0.100.0",
 ]
 
@@ -1745,9 +1745,9 @@ dependencies = [
 
 [[package]]
 name = "oxideav-ac3"
-version = "0.0.15"
+version = "0.0.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "895a234778fe51f3cfc88ffb5587bafe2db6782502ceaec26cc7c1b674c0f2bf"
+checksum = "514c2eb20a43c8e393394270ddada57a3b0f81a0e123534da83402b50fd1c0b8"
 dependencies = [
  "oxideav-core",
 ]
@@ -1760,14 +1760,14 @@ checksum = "955674e1e16afb39cbc6332076392acbcad6769b9662340bb084d06cb3a4c3ab"
 dependencies = [
  "bytemuck",
  "serde_json",
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
 ]
 
 [[package]]
 name = "oxideav-mp2"
-version = "0.0.13"
+version = "0.0.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f03018d8822e3fa85e90a0c87b570a34aac1b388979bb217b38b55071d44eed0"
+checksum = "6a9b82a2d496562fe909c6cad15e50e6a418443812cf5302cdaad76b3495ab5c"
 dependencies = [
  "oxideav-core",
 ]
@@ -1997,7 +1997,7 @@ dependencies = [
  "rustc-hash",
  "rustls",
  "socket2",
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
  "tokio",
  "tracing",
  "web-time",
@@ -2020,7 +2020,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
  "tinyvec",
  "tracing",
  "web-time",
@@ -2115,7 +2115,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
 ]
 
 [[package]]
@@ -2869,11 +2869,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.30"
+version = "2.0.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e72bd5725cd8a3a56d81a92de131c7ee547b4197a9936e3002faa58f2ab4fbf9"
+checksum = "9e8694ddce8283bcba300341399ee0ec1700ca7765170f9b03f85e5ec829a35c"
 dependencies = [
- "thiserror-impl 2.0.30",
+ "thiserror-impl 2.0.32",
 ]
 
 [[package]]
@@ -2889,9 +2889,9 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.30"
+version = "2.0.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8ae202eebd806adbad2b4f062a93543f8994f95f6fb710b3a6a57b4b1a3f6b38"
+checksum = "dfb610aeb9fc84e5366be6490386efb0ea1525a3a194ddb143c6b2bfe6478a79"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3113,7 +3113,7 @@ dependencies = [
  "log",
  "rand",
  "sha1",
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
 ]
 
 [[package]]

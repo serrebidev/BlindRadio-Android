@@ -115,6 +115,8 @@ the address and the rest, also for a station that is not on the screen. Changing
   stations on air), Portuguese (RTP), Romanian (Radio România), Russian (Radio Record), Spanish (RNE) and
   Swedish (Sveriges Radio). Radio Receivers is described below. Polska keeps its copy and downloads
   again only when the file has changed; offline, the kept copy still works.
+  Under German, choose Sportschau live for the 1. or 2. Fußballbundesliga. Konferenz covers
+  matches together. Spiel 1 through Spiel 9 carry individual matches.
 - Menu: everything else, below.
 
 On a saved station, open its row actions and choose Find replacement stream. Tap a result
